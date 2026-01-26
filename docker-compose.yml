@@ -1,0 +1,63 @@
+services:
+  # ===========================================
+  # NATS JetStream - Message Broker
+  # ===========================================
+  __REDACTADO_NATS_USER_PASS__
+    image: nats:2.10-alpine
+    container_name: mtcg-nats
+    ports:
+      - "4222:4222"   # Client connections
+      - "8222:8222"   # HTTP monitoring
+    command: >
+      -js
+      -sd /data
+      -m 8222
+      --name mtcg-nats
+    volumes:
+      - nats-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ===========================================
+  # PostgreSQL with pgvector
+  # ===========================================
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: mtcg-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: mtcg
+      POSTGRES_PASSWORD: __REDACTADO_CLAVE_EN_DATABASE_URL__
+      POSTGRES_DB: mtcg
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mtcg -d mtcg"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ===========================================
+  # NATS CLI for stream setup (runs once)
+  # ===========================================
+  nats-setup:
+    image: natsio/nats-box:latest
+    container_name: mtcg-nats-setup
+    depends_on:
+      __REDACTADO_NATS_USER_PASS__
+        condition: service_healthy
+    volumes:
+      - ./__REDACTADO_NATS_USER_PASS__/scripts:ro
+    entrypoint: ["/bin/sh", "/scripts/setup-streams.sh"]
+    restart: "no"
+
+volumes:
+  nats-data:
+  postgres-data:
