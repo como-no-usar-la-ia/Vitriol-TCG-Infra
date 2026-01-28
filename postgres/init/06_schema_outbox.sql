@@ -39,13 +39,32 @@ CREATE INDEX idx_outbox_published ON outbox_event(published_at)
 -- Processed Events (for idempotent consumers)
 -- -------------------------------------------
 CREATE TABLE processed_event (
-    event_id        UUID PRIMARY KEY,
+    event_id        UUID NOT NULL,
     consumer_name   VARCHAR(100) NOT NULL,
     processed_at    TIMESTAMPTZ DEFAULT NOW(),
-    UNIQUE(event_id, consumer_name)
+    PRIMARY KEY (event_id, consumer_name)
 );
 
 CREATE INDEX idx_processed_event_consumer ON processed_event(consumer_name, processed_at);
+
+-- -------------------------------------------
+-- Outbox Poison (failed events that exceeded retry limit)
+-- -------------------------------------------
+CREATE TABLE outbox_poison (
+    id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    original_id     UUID NOT NULL,              -- Original outbox_event.id
+    topic           VARCHAR(200) NOT NULL,      -- NATS subject
+    event_id        UUID NOT NULL,
+    event_type      VARCHAR(200) NOT NULL,
+    payload         JSONB NOT NULL,
+    retry_count     INTEGER NOT NULL,
+    last_error      TEXT,
+    moved_at        TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Index for querying poison events
+CREATE INDEX idx_outbox_poison_moved_at ON outbox_poison(moved_at DESC);
+CREATE INDEX idx_outbox_poison_event_id ON outbox_poison(event_id);
 
 -- -------------------------------------------
 -- Cleanup function for old outbox events
