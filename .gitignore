@@ -1,6 +1,8 @@
 # Docker volumes (if using bind mounts)
 data/
 
+.venv/
+
 # Environment files with secrets
 .env
 .env.local
