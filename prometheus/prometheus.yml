@@ -1,0 +1,82 @@
+# Prometheus configuration for MTCG observability
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'mtcg-dev'
+    environment: 'development'
+
+# Alertmanager configuration (optional, for future use)
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets: ['alertmanager:9093']
+
+# Load rules once and periodically evaluate them
+# rule_files:
+#   - 'alerts.yml'
+
+scrape_configs:
+  # Microservicios - BFF API Gateway
+  - job_name: 'bff'
+    static_configs:
+      - targets: ['host.docker.internal:8000']
+        labels:
+          service: 'bff'
+          component: 'api-gateway'
+
+  # Microservicios - Ingest Service
+  - job_name: 'ingest'
+    static_configs:
+      - targets: ['host.docker.internal:8003']
+        labels:
+          service: 'ingest'
+          component: 'card-ingestion'
+
+  # Microservicios - Catalog Service
+  - job_name: 'catalog'
+    static_configs:
+      - targets: ['host.docker.internal:8001']
+        labels:
+          service: 'catalog'
+          component: 'card-catalog'
+
+  # Microservicios - Library Service
+  - job_name: 'library'
+    static_configs:
+      - targets: ['host.docker.internal:8002']
+        labels:
+          service: 'library'
+          component: 'inventory-management'
+
+  # Microservicios - Search Service
+  - job_name: 'search'
+    static_configs:
+      - targets: ['host.docker.internal:8004']
+        labels:
+          service: 'search'
+          component: 'search-engine'
+
+  # cAdvisor - Container metrics
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+        labels:
+          service: 'cadvisor'
+          component: 'container-monitoring'
+
+  # Node Exporter - Hardware metrics
+  - job_name: 'node'
+    static_configs:
+      - targets: ['node-exporter:9100']
+        labels:
+          service: 'node-exporter'
+          component: 'hardware-monitoring'
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          service: 'prometheus'
+          component: 'observability'

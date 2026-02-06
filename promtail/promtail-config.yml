@@ -1,0 +1,92 @@
+# Promtail configuration for reading Docker container logs
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+# Scrape Docker container logs
+scrape_configs:
+  # Docker logs with JSON format parsing
+  - job_name: docker-logs
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+        filters:
+          - name: label
+            values: ["com.docker.compose.project=mtcg"]
+
+    relabel_configs:
+      # Extract service name from container label
+      - source_labels: ['__meta_docker_container_label_com_docker_compose_service']
+        target_label: service
+      - source_labels: ['__meta_docker_container_name']
+        target_label: container_name
+      - source_labels: ['__meta_docker_container_id']
+        target_label: container_id
+
+      # Set environment label
+      - replacement: 'development'
+        target_label: environment
+
+      # Set cluster label
+      - replacement: 'mtcg-dev'
+        target_label: cluster
+
+    pipeline_stages:
+      # Parse JSON logs from our services
+      - json:
+          expressions:
+            timestamp: timestamp
+            level: level
+            service: service
+            tenant_id: tenant_id
+            user_id: user_id
+            request_id: request_id
+            correlation_id: correlation_id
+            message: message
+            context: context
+            error: error
+            exception: exception
+
+      # Set timestamp from log if available
+      - timestamp:
+          source: timestamp
+          format: RFC3339
+
+      # Set labels from parsed fields
+      - labels:
+          level:
+          service:
+          tenant_id:
+          user_id:
+          request_id:
+
+      # Create structured output
+      - output:
+          source: output
+
+  # System logs from journal
+  - job_name: journal
+    journal:
+      max_age: 12h
+      labels:
+        job: systemd-journal
+        cluster: mtcg-dev
+        environment: development
+
+    relabel_configs:
+      - source_labels: ['__journal__systemd_unit']
+        target_label: 'unit'
+      - source_labels: ['__journal__hostname']
+        target_label: 'hostname'
+
+    pipeline_stages:
+      - labels:
+          level:
+          unit:
+          hostname:

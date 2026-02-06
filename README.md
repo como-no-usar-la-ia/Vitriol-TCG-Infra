@@ -6,10 +6,22 @@ Sistema de gestión de colecciones de cartas para múltiples Trading Card Games 
 
 | Componente | Estado | Ubicación |
 |------------|--------|-----------|
-| Infraestructura (Docker) | ✅ Completo | `/home/desarrollador/mtcg-infra/` |
-| Esquemas de Eventos (Python) | ✅ Completo | `/home/desarrollador/mtcg-events/` |
-| Catálogo de Cartas | ⏳ Pendiente | - |
-| Microservicios | ⏳ Pendiente | - |
+| Infraestructura Base | ✅ Completo | `docker-compose.yml` |
+| Observabilidad | ✅ Completo | `prometheus/`, `loki/`, `grafana/` |
+| Esquemas de Eventos | ✅ Completo | `packages/events/` |
+| Microservicios | ✅ 5/5 completados | `microservices/` |
+
+## Observabilidad (NUEVO - 2026-02-06)
+
+| Servicio | Puerto | Descripción | Acceso |
+|----------|--------|-------------|--------|
+| **Prometheus** | 9090 | Métricas | http://localhost:9090 |
+| **Loki** | 3100 | Logs centralizados | http://localhost:3100 |
+| **Grafana** | 3000 | Dashboards | http://localhost:3000 (admin/admin) |
+| **cAdvisor** | 8080 | Métricas contenedores | http://localhost:8080 |
+| **Node Exporter** | 9100 | Métricas hardware | http://localhost:9100/metrics |
+
+Documentación completa: [docs/observabilidad.md](../docs/observabilidad.md)
 
 ## Documentación
 
@@ -59,8 +71,13 @@ python -c "from mtcg_events import EventEnvelope; print('OK')"
 
 | Servicio | Puerto | Propósito |
 |----------|--------|-----------|
-| NATS JetStream | 4222, 8222 | Mensajería event-driven |
-| PostgreSQL + pgvector | 5432 | Base de datos con búsqueda vectorial |
+| **NATS JetStream** | 4222, 8222 | Mensajería event-driven |
+| **PostgreSQL + pgvector** | 5432 | Base de datos con búsqueda vectorial |
+| **Prometheus** | 9090 | Métricas y alertas |
+| **Loki** | 3100 | Logs centralizados |
+| **Grafana** | 3000 | Visualización y dashboards |
+| **cAdvisor** | 8080 | Métricas de contenedores |
+| **Node Exporter** | 9100 | Métricas de hardware |
 
 ### NATS Streams
 
@@ -97,16 +114,25 @@ http://localhost:8222
 docker compose ps
 
 # Logs
-docker compose logs -f
+docker compose logs -f prometheus
+docker compose logs -f grafana
 
 # Reset completo
 docker compose down -v && docker compose up -d
 
+# Solo observabilidad
+docker compose up -d prometheus loki promtail grafana cadvisor node-exporter
+
+# Ver métricas de un servicio
+curl http://localhost:8002/metrics  # Library
+curl http://localhost:8001/metrics  # Catalog
+curl http://localhost:8000/metrics  # BFF
+
 # Conectar a PostgreSQL
 docker exec -it mtcg-postgres psql -U mtcg -d mtcg
 
-# Tests de eventos
-cd /home/desarrollador/mtcg-events && source .venv/bin/activate && pytest -v
+# Ver targets de Prometheus
+curl http://localhost:9090/api/v1/targets
 ```
 
 ## Estructura de Directorios
