@@ -98,3 +98,119 @@ groups:
         annotations:
           summary: "NATS consumer lag detected"
           description: "Consumer {{ $labels.consumer }} has {{ $value }} pending messages."
+
+  - name: ddos_protection_alerts
+    interval: 15s
+    rules:
+      # DDoS: Sudden spike in requests per second
+      - alert: RequestRateSpike
+        expr: |
+          (
+            rate(http_requests_total[1m]) >
+            (avg(rate(http_requests_total[5m])) * 3)
+          ) and (rate(http_requests_total[1m]) > 100)
+        for: 2m
+        labels:
+          severity: critical
+          component: security
+          alert_type: ddos
+        annotations:
+          summary: "Possible DDoS attack detected"
+          description: "Request rate spike detected: {{ $value | humanize }} req/s (3x above normal)."
+
+      # DDoS: High rate of 429 (rate limit) responses
+      - alert: HighRateLimitHits
+        expr: |
+          rate(http_requests_total{status="429"}[1m]) > 10
+        for: 1m
+        labels:
+          severity: warning
+          component: security
+          alert_type: ddos
+        annotations:
+          summary: "High rate of rate limit violations"
+          description: "{{ $value | humanize }} requests/sec being rate limited."
+
+      # DDoS: High rate of client errors (4xx) from specific IPs
+      - alert: HighClientErrorRate
+        expr: |
+          (
+            sum by (client_ip) (rate(http_requests_total{status=~"4.."}[2m])) >
+            sum by (client_ip) (rate(http_requests_total[2m])) * 0.5
+          ) and (sum by (client_ip) (rate(http_requests_total[2m])) > 5)
+        for: 3m
+        labels:
+          severity: warning
+          component: security
+          alert_type: ddos
+        annotations:
+          summary: "High client error rate from IP {{ $labels.client_ip }}"
+          description: "IP {{ $labels.client_ip }} generating >50% 4xx errors at {{ $value }} req/s."
+
+      # DDoS: Abnormal request pattern (many unique paths)
+      - alert: AbnormalPathDiversity
+        expr: |
+          count(http_requests_total{job="bff"}[1m]) > 1000
+        for: 5m
+        labels:
+          severity: warning
+          component: security
+          alert_type: ddos
+        annotations:
+          summary: "Abnormal path diversity detected"
+          description: "{{ $value }} unique API paths accessed in last minute (possible enumeration attack)."
+
+      # DDoS: Single IP overwhelming the system
+      - alert: SingleIpHighRequestRate
+        expr: |
+          sum by (client_ip) (rate(http_requests_total[1m])) > 50
+        for: 2m
+        labels:
+          severity: critical
+          component: security
+          alert_type: ddos
+        annotations:
+          summary: "Single IP overwhelming system"
+          description: "IP {{ $labels.client_ip }} sending {{ $value }} req/s (possible attack)."
+
+      # DDoS: Sudden drop in successful requests (possible degradation)
+      - alert: SuddenSuccessRateDrop
+        expr: |
+          (
+            rate(http_requests_total{status=~"2.."}[2m]) <
+            (avg_over_time(rate(http_requests_total{status=~"2.."}[5m])) * 0.3)
+          ) and (avg_over_time(rate(http_requests_total{status=~"2.."}[5m])) > 10)
+        for: 3m
+        labels:
+          severity: critical
+          component: security
+          alert_type: ddos
+        annotations:
+          summary: "Sudden drop in successful requests"
+          description: "Success rate dropped to {{ $value | humanize }} req/s (<30% of normal)."
+
+      # DDoS: High rate of authentication failures
+      - alert: HighAuthFailureRate
+        expr: |
+          rate(http_requests_total{path=~"/api/v1/auth.*",status=~"401|403"}[2m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+          component: security
+          alert_type: ddos
+        annotations:
+          summary: "High authentication failure rate"
+          description: "{{ $value | humanize }} auth failures/sec (possible credential stuffing)."
+
+      # DDoS: Nginx upstream timeouts
+      - alert: HighUpstreamTimeoutRate
+        expr: |
+          rate(nginx_upstream_response_time_seconds_bucket{le="+Inf"}[2m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: security
+          alert_type: ddos
+        annotations:
+          summary: "High upstream timeout rate"
+          description: "Upstream services timing out (possible resource exhaustion)."
