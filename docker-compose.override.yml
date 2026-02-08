@@ -1,0 +1,16 @@
+# ============================================================================
+# Docker Compose Override - Development Defaults
+# ============================================================================
+# This file is automatically loaded by docker-compose.
+# It enables the "services" profile by default for development.
+#
+# To disable: rename or delete this file.
+# Git: This file is tracked. Add to .gitignore if you need local overrides.
+# ============================================================================
+
+# This file intentionally left minimal.
+# Default behavior: `docker compose up` will start infra + services.
+#
+# To add workers:     docker compose --profile workers up -d
+# To add monitoring:  docker compose --profile observability up -d
+# Everything:         docker compose --profile all up -d

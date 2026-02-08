@@ -1,0 +1,310 @@
+# ============================================================================
+# Multi-TCG Services - HTTP APIs
+# ============================================================================
+# Contains all HTTP API services (BFF, Catalog, Library, Ingest, Search, Nginx).
+# Start with: docker compose --profile services up -d
+#
+# Note: Requires base infrastructure (docker-compose.yml) to be running.
+# ============================================================================
+
+services:
+  # ===========================================
+  # BFF API Gateway
+  # ===========================================
+  bff:
+    
+    build:
+      context: ..
+      dockerfile: microservices/bff/Dockerfile
+    container_name: mtcg-bff
+    ports:
+      - "8000:8000"
+    environment:
+      # Database
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      # NATS
+      NATS_URL: __REDACTADO_NATS_USER_PASS__//${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222
+      NATS_CLIENT_ID: bff-service
+      NATS_RECONNECT_WAIT_SECONDS: 2
+      # Redis (rate limiting)
+      BFF_RATE_LIMIT_REDIS_URL: redis://:${REDIS_PASSWORD:-__REDACTADO_REDIS_PASSWORD__}@redis:6379
+      # API
+      BFF_API_PORT: 8000
+      BFF_API_HOST: 0.0.0.0
+      BFF_LOG_LEVEL: INFO
+      BFF_LOG_FORMAT: json
+      ENVIRONMENT: development
+      BFF_DEFAULT_TENANT_ID: default
+      BFF_RATE_LIMIT_PER_TENANT: 60
+      BFF_RATE_LIMIT_BURST_ALLOWANCE: 10
+      # Auth rate limiting (relaxed for development/E2E testing)
+      BFF_AUTH_RATE_LIMIT_MAX_PER_IP: 100
+      BFF_AUTH_RATE_LIMIT_MAX_PER_EMAIL: 20
+      BFF_AUTH_RATE_LIMIT_WINDOW_SECONDS: 300
+      BFF_AUTH_RATE_LIMIT_LOCKOUT_SECONDS: 60
+      BFF_API_TIMEOUT_SECONDS: 30
+      BFF_MAX_BATCH_SIZE: 100
+      BFF_STREAM_TIMEOUT_SECONDS: 300
+      BFF_WS_HEARTBEAT_INTERVAL_SECONDS: 30
+      BFF_WS_HEARTBEAT_TIMEOUT_SECONDS: 60
+      BFF_JWT_SECRET_KEY: "${BFF_JWT_SECRET_KEY:-__REDACTADO_BFF_JWT_SECRET_KEY__}"
+      BFF_JWT_ALGORITHM: HS256
+      BFF_JWT_EXPIRATION_MINUTES: 60
+      BFF_CORS_ORIGINS: '${BFF_CORS_ORIGINS:-["http://localhost:3000","http://localhost:8080","http://localhost:8000","ws://localhost:8000"]}'
+      # Observability - Tempo distributed tracing
+      TEMPO_ENDPOINT: http://tempo:4317
+      # Downstream service URLs (Docker network)
+      BFF_CATALOG_SERVICE_URL: http://catalog:8001
+      BFF_LIBRARY_SERVICE_URL: http://library:8002
+      BFF_INGEST_SERVICE_URL: http://ingest:8003
+      BFF_SEARCH_SERVICE_URL: http://search:8004
+    depends_on:
+      postgres:
+        condition: service_healthy
+      __REDACTADO_NATS_USER_PASS__
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - mtcg-network
+
+  # ===========================================
+  # Catalog Service
+  # ===========================================
+  catalog:
+    
+    build:
+      context: ..
+      dockerfile: microservices/catalog/Dockerfile
+    container_name: mtcg-catalog
+    ports:
+      - "8001:8001"
+    environment: &catalog-env
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      NATS_URL: __REDACTADO_NATS_USER_PASS__//${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222
+      NATS_CLIENT_ID: catalog-service
+      NATS_RECONNECT_WAIT_SECONDS: 2
+      CATALOG_NATS_MAX_DELIVER: 10
+      CATALOG_NATS_BACKOFF_PERIOD: 1.0
+      CATALOG_NATS_ACK_WAIT_SECONDS: 30
+      CATALOG_OUTBOX_RELAY_INTERVAL_SECONDS: 5.0
+      CATALOG_OUTBOX_RELAY_BATCH_SIZE: 50
+      CATALOG_OUTBOX_RELAY_MAX_RETRIES: 3
+      CATALOG_OUTBOX_MAX_RETRY_COUNT: 5
+      CATALOG_CONSUMER_FETCH_SIZE: 10
+      CATALOG_CONSUMER_TIMEOUT_MS: 5000
+      CATALOG_DLQ_CONSUMER_FETCH_SIZE: 10
+      CATALOG_DLQ_ACK_WAIT_SECONDS: 30
+      CATALOG_DLQ_MONITOR_INTERVAL_SECONDS: 60.0
+      CATALOG_DLQ_POISON_MESSAGE_LIMIT: 100
+      CATALOG_API_PORT: 8001
+      CATALOG_LOG_LEVEL: INFO
+      CATALOG_LOG_FORMAT: json
+      ENVIRONMENT: development
+      CATALOG_DEFAULT_TENANT_ID: default
+      CATALOG_SCRYFALL_API_URL: https://api.scryfall.com
+      CATALOG_SCRYFALL_BATCH_SIZE: 175
+      CATALOG_SCRYFALL_RATE_LIMIT_DELAY: 0.05
+      CATALOG_CARD_CACHE_TTL_SECONDS: 3600
+      CATALOG_API_MAX_PAGE_SIZE: 100
+    depends_on:
+      postgres:
+        condition: service_healthy
+      __REDACTADO_NATS_USER_PASS__
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/catalog/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - mtcg-network
+
+  # ===========================================
+  # Library Service
+  # ===========================================
+  library:
+    
+    build:
+      context: ..
+      dockerfile: microservices/library/Dockerfile
+    container_name: mtcg-library
+    ports:
+      - "8002:8002"
+    environment: &library-env
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      DB_POOL_SIZE: 5
+      DB_MAX_OVERFLOW: 10
+      DB_WAIT_TIMEOUT: 30.0
+      DB_WAIT_INTERVAL: 0.5
+      NATS_URL: __REDACTADO_NATS_USER_PASS__//${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222
+      NATS_CLIENT_ID: library-service-1
+      NATS_RECONNECT_WAIT_SECONDS: 2
+      LIBRARY_NATS_MAX_DELIVER: 10
+      LIBRARY_NATS_BACKOFF_PERIOD: 1.0
+      LIBRARY_NATS_ACK_WAIT_SECONDS: 30
+      LIBRARY_OUTBOX_RELAY_INTERVAL_SECONDS: 5.0
+      LIBRARY_OUTBOX_RELAY_BATCH_SIZE: 50
+      LIBRARY_OUTBOX_RELAY_MAX_RETRIES: 3
+      LIBRARY_OUTBOX_MAX_RETRY_COUNT: 5
+      LIBRARY_CONSUMER_FETCH_SIZE: 10
+      LIBRARY_CONSUMER_TIMEOUT_MS: 5000
+      LIBRARY_DLQ_CONSUMER_FETCH_SIZE: 10
+      LIBRARY_DLQ_ACK_WAIT_SECONDS: 30
+      LIBRARY_DLQ_MONITOR_INTERVAL_SECONDS: 60.0
+      LIBRARY_DLQ_POISON_MESSAGE_LIMIT: 100
+      API_HOST: 0.0.0.0
+      LIBRARY_API_PORT: 8002
+      LOG_LEVEL: INFO
+      LIBRARY_LOG_FORMAT: json
+      ENVIRONMENT: development
+      LIBRARY_DEFAULT_TENANT_ID: default
+      LIBRARY_RATE_LIMIT_PER_TENANT: 60
+      LIBRARY_RATE_LIMIT_BURST_ALLOWANCE: 10
+    depends_on:
+      postgres:
+        condition: service_healthy
+      __REDACTADO_NATS_USER_PASS__
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - mtcg-network
+
+  # ===========================================
+  # Ingest Service
+  # ===========================================
+  ingest:
+    
+    build:
+      context: ..
+      dockerfile: microservices/ingest/Dockerfile
+    container_name: mtcg-ingest
+    ports:
+      - "8003:8003"
+    environment: &ingest-env
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      NATS_URL: __REDACTADO_NATS_USER_PASS__//${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222
+      NATS_CLIENT_ID: ingest-service
+      NATS_RECONNECT_WAIT_SECONDS: 2
+      INGEST_NATS_MAX_DELIVER: 10
+      INGEST_NATS_BACKOFF_PERIOD: 1.0
+      INGEST_OUTBOX_RELAY_INTERVAL_SECONDS: 5.0
+      INGEST_OUTBOX_RELAY_BATCH_SIZE: 50
+      INGEST_OUTBOX_RELAY_MAX_RETRIES: 3
+      INGEST_OUTBOX_MAX_RETRY_COUNT: 5
+      INGEST_CONSUMER_FETCH_SIZE: 10
+      INGEST_CONSUMER_TIMEOUT_MS: 5000
+      INGEST_DLQ_CONSUMER_FETCH_SIZE: 10
+      INGEST_DLQ_MONITOR_INTERVAL_SECONDS: 60.0
+      INGEST_DLQ_POISON_MESSAGE_LIMIT: 100
+      INGEST_MAX_ITEMS_PER_BATCH: 500
+      INGEST_MAX_FILE_SIZE_MB: 10
+      INGEST_ALLOWED_IMAGE_TYPES: image/jpeg,image/png,image/webp
+      INGEST_API_PORT: 8003
+      INGEST_LOG_LEVEL: INFO
+      INGEST_LOG_FORMAT: json
+      ENVIRONMENT: development
+      INGEST_DEFAULT_TENANT_ID: default
+      INGEST_API_MAX_PAGE_SIZE: 100
+    depends_on:
+      postgres:
+        condition: service_healthy
+      __REDACTADO_NATS_USER_PASS__
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - mtcg-network
+
+  # ===========================================
+  # Search Service
+  # ===========================================
+  search:
+    
+    build:
+      context: ..
+      dockerfile: microservices/search/Dockerfile
+    container_name: mtcg-search
+    ports:
+      - "8004:8004"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      SEARCH_API_PORT: 8004
+      SEARCH_LOG_LEVEL: INFO
+      SEARCH_LOG_FORMAT: json
+      ENVIRONMENT: development
+      SEARCH_DEFAULT_TENANT_ID: default
+      SEARCH_API_MAX_PAGE_SIZE: 100
+      SEARCH_FUZZY_DISTANCE: 2
+      SEARCH_CACHE_TTL_SECONDS: 300
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8004/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - mtcg-network
+
+  # ===========================================
+  # Nginx - Reverse Proxy
+  # ===========================================
+  nginx:
+    
+    image: nginx:alpine
+    container_name: mtcg-nginx
+    ports:
+      - "8888:80"
+      - "8443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - nginx-cache:/var/cache/nginx
+      - nginx-logs:/var/log/nginx
+    depends_on:
+      bff:
+        condition: service_healthy
+      library:
+        condition: service_healthy
+      search:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+      ingest:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://bff:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+    networks:
+      - mtcg-network
+
+volumes:
+  nginx-cache:
+  nginx-logs:

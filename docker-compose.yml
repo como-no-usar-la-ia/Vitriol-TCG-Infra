@@ -1,154 +1,22 @@
+# ============================================================================
+# Multi-TCG Infrastructure - Base Stack
+# ============================================================================
+# This file contains core infrastructure (PostgreSQL, NATS, Redis).
+# Always starts when you run `docker compose up`.
+#
+# To start additional components:
+#   - Services (HTTP APIs):     docker compose --profile services up -d
+#   - Workers (NATS):           docker compose --profile workers up -d
+#   - Observability:            docker compose --profile observability up -d
+#   - Everything:               docker compose --profile all up -d
+#
+# Or use the Makefile:
+#   make dev      # infra + services
+#   make e2e      # infra + services + workers
+#   make full     # everything
+# ============================================================================
+
 services:
-  # ===========================================
-  # Observability Stack
-  # ===========================================
-  prometheus:
-    image: prom/prometheus:v2.55.1
-    container_name: mtcg-prometheus
-    ports:
-      - "9090:9090"
-    volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
-      - prometheus-data:/prometheus
-    command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
-      - '--web.console.templates=/usr/share/prometheus/consoles'
-      - '--web.enable-lifecycle'
-      - '--storage.tsdb.retention.time=30d'
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
-  loki:
-    image: grafana/loki:2.9.10
-    container_name: mtcg-loki
-    ports:
-      - "3100:3100"
-      - "9096:9096"
-    volumes:
-      - ./loki/loki-config.yml:/etc/loki/local-config.yml:ro
-      - loki-data:/loki
-    command: -config.file=/etc/loki/local-config.yml
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3100/ready"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
-  promtail:
-    image: grafana/promtail:2.9.10
-    container_name: mtcg-promtail
-    volumes:
-      - ./promtail/promtail-config.yml:/etc/promtail/config.yml:ro
-      - /var/log:/var/log:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    command: -config.file=/etc/promtail/config.yml
-    restart: unless-stopped
-    depends_on:
-      loki:
-        condition: service_healthy
-
-  grafana:
-    image: grafana/grafana:10.4.4
-    container_name: mtcg-grafana
-    ports:
-      - "3000:3000"
-    environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
-      GF_SERVER_ROOT_URL: http://localhost:3000
-      GF_INSTALL_PLUGINS: ""
-    volumes:
-      - grafana-data:/var/lib/grafana
-      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
-      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
-  cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.47.2
-    container_name: mtcg-cadvisor
-    ports:
-      - "8080:8080"
-    volumes:
-      - /:/rootfs:ro
-      - /var/run:/var/run:ro
-      - /sys:/sys:ro
-      - /var/lib/docker:/var/lib/docker:ro
-      - /dev/disk/:/dev/disk:ro
-    privileged: true
-    devices:
-      - /dev/kmsg
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/healthz"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
-  node-exporter:
-    image: prom/node-exporter:v1.8.2
-    container_name: mtcg-node-exporter
-    ports:
-      - "9100:9100"
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
-    command:
-      - '--path.procfs=/host/proc'
-      - '--path.sysfs=/host/sys'
-      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9100/metrics"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
-  # ===========================================
-  # Nginx - Reverse Proxy with DDoS Protection
-  # ===========================================
-  nginx:
-    image: nginx:alpine
-    container_name: mtcg-nginx
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - nginx-cache:/var/cache/nginx
-      - nginx-logs:/var/log/nginx
-    # Use extra_hosts to reach services running on host
-    extra_hosts:
-      - "bff:host-gateway"
-      - "library:host-gateway"
-      - "search:host-gateway"
-      - "catalog:host-gateway"
-      - "ingest:host-gateway"
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-    restart: unless-stopped
-    networks:
-      - mtcg-network
-
   # ===========================================
   # NATS JetStream - Message Broker
   # ===========================================
@@ -163,6 +31,8 @@ services:
       -sd /data
       -m 8222
       --name mtcg-nats
+      --user ${NATS_USER:-mtcg}
+      --pass ${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}
     volumes:
       - nats-data:/data
     healthcheck:
@@ -171,6 +41,8 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
+    networks:
+      - mtcg-network
 
   # ===========================================
   # PostgreSQL with pgvector
@@ -181,18 +53,20 @@ services:
     ports:
       - "5432:5432"
     environment:
-      POSTGRES_USER: mtcg
-      POSTGRES_PASSWORD: __REDACTADO_CLAVE_EN_DATABASE_URL__
-      POSTGRES_DB: mtcg
+      POSTGRES_USER: ${POSTGRES_USER:-mtcg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}
+      POSTGRES_DB: ${POSTGRES_DB:-mtcg}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mtcg -d mtcg"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mtcg} -d ${POSTGRES_DB:-mtcg}"]
       interval: 5s
       timeout: 3s
       retries: 5
     restart: unless-stopped
+    networks:
+      - mtcg-network
 
   # ===========================================
   # Redis - Rate limiting & caching
@@ -201,24 +75,27 @@ services:
     image: redis:7-alpine
     container_name: mtcg-redis
     ports:
-      - "6379:6379"
+      - "6380:6379"
     command: >
       redis-server
       --maxmemory 256mb
       --maxmemory-policy allkeys-lru
       --save 60 1
       --loglevel notice
+      --requirepass ${REDIS_PASSWORD:-__REDACTADO_REDIS_PASSWORD__}
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-__REDACTADO_REDIS_PASSWORD__}", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
     restart: unless-stopped
+    networks:
+      - mtcg-network
 
   # ===========================================
-  # NATS CLI for stream setup (runs once)
+  # NATS Stream Setup (runs once)
   # ===========================================
   nats-setup:
     image: natsio/nats-box:latest
@@ -226,22 +103,19 @@ services:
     depends_on:
       __REDACTADO_NATS_USER_PASS__
         condition: service_healthy
+    environment:
+      NATS_URL: __REDACTADO_NATS_USER_PASS__//${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222
     volumes:
       - ./__REDACTADO_NATS_USER_PASS__/scripts:ro
     entrypoint: ["/bin/sh", "/scripts/setup-streams.sh"]
     restart: "no"
+    networks:
+      - mtcg-network
 
 volumes:
-  # Observability
-  prometheus-data:
-  loki-data:
-  grafana-data:
-  # Infrastructure
   nats-data:
   postgres-data:
   redis-data:
-  nginx-cache:
-  nginx-logs:
 
 networks:
   mtcg-network:

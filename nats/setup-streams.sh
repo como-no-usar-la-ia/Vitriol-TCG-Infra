@@ -3,7 +3,8 @@
 # NATS JetStream Streams Setup
 # ===========================================
 
-NATS_URL="__REDACTADO_NATS_USER_PASS__//nats:4222"
+# Use NATS_URL from environment or default to Docker internal URL (with auth)
+NATS_URL="${NATS_URL:-nats://${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222}"
 
 echo "Waiting for NATS to be ready..."
 sleep 2

@@ -1,0 +1,139 @@
+# ============================================================================
+# Multi-TCG Workers - NATS Consumers & Outbox Relays
+# ============================================================================
+# Contains all background workers for event-driven processing.
+# Start with: docker compose --profile workers up -d
+#
+# Required for E2E tests that verify complete event flows.
+# Not needed for basic development (HTTP API testing only).
+# ============================================================================
+
+# Shared environment variables for workers
+x-worker-common: &worker-common
+  restart: unless-stopped
+  networks:
+    - mtcg-network
+  depends_on:
+    postgres:
+      condition: service_healthy
+    __REDACTADO_NATS_USER_PASS__
+      condition: service_healthy
+    nats-setup:
+      condition: service_completed_successfully
+
+# Common database and NATS config
+x-db-nats-env: &db-nats-env
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+  NATS_URL: __REDACTADO_NATS_USER_PASS__//${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222
+  NATS_RECONNECT_WAIT_SECONDS: 2
+  ENVIRONMENT: development
+
+services:
+  # ===========================================
+  # Ingest Outbox Relay
+  # ===========================================
+  ingest-outbox-relay:
+    <<: *worker-common
+    
+    build:
+      context: ..
+      dockerfile: microservices/ingest/Dockerfile
+    container_name: mtcg-ingest-outbox
+    command: ["python", "-m", "ingest_service.main", "outbox-relay"]
+    environment:
+      <<: *db-nats-env
+      NATS_CLIENT_ID: ingest-service-outbox
+      INGEST_OUTBOX_RELAY_INTERVAL_SECONDS: 5.0
+      INGEST_OUTBOX_RELAY_BATCH_SIZE: 50
+      INGEST_OUTBOX_RELAY_MAX_RETRIES: 3
+      INGEST_OUTBOX_MAX_RETRY_COUNT: 5
+      INGEST_LOG_LEVEL: INFO
+      INGEST_LOG_FORMAT: json
+
+  # ===========================================
+  # Catalog Consumer
+  # ===========================================
+  catalog-consumer:
+    <<: *worker-common
+    
+    build:
+      context: ..
+      dockerfile: microservices/catalog/Dockerfile
+    container_name: mtcg-catalog-consumer
+    command: ["python", "-m", "catalog_service.main", "consumer"]
+    environment:
+      <<: *db-nats-env
+      NATS_CLIENT_ID: catalog-service-consumer
+      CATALOG_NATS_MAX_DELIVER: 10
+      CATALOG_NATS_BACKOFF_PERIOD: 1.0
+      CATALOG_NATS_ACK_WAIT_SECONDS: 30
+      CATALOG_CONSUMER_FETCH_SIZE: 10
+      CATALOG_CONSUMER_TIMEOUT_MS: 5000
+      CATALOG_LOG_LEVEL: INFO
+      CATALOG_LOG_FORMAT: json
+      CATALOG_DEFAULT_TENANT_ID: default
+
+  # ===========================================
+  # Catalog Outbox Relay
+  # ===========================================
+  catalog-outbox-relay:
+    <<: *worker-common
+    
+    build:
+      context: ..
+      dockerfile: microservices/catalog/Dockerfile
+    container_name: mtcg-catalog-outbox
+    command: ["python", "-m", "catalog_service.main", "outbox-relay"]
+    environment:
+      <<: *db-nats-env
+      NATS_CLIENT_ID: catalog-service-outbox
+      CATALOG_OUTBOX_RELAY_INTERVAL_SECONDS: 5.0
+      CATALOG_OUTBOX_RELAY_BATCH_SIZE: 50
+      CATALOG_OUTBOX_RELAY_MAX_RETRIES: 3
+      CATALOG_OUTBOX_MAX_RETRY_COUNT: 5
+      CATALOG_LOG_LEVEL: INFO
+      CATALOG_LOG_FORMAT: json
+
+  # ===========================================
+  # Library Consumer
+  # ===========================================
+  library-consumer:
+    <<: *worker-common
+    
+    build:
+      context: ..
+      dockerfile: microservices/library/Dockerfile
+    container_name: mtcg-library-consumer
+    command: ["python", "-m", "library_service.main", "consumer"]
+    environment:
+      <<: *db-nats-env
+      NATS_CLIENT_ID: library-service-consumer
+      LIBRARY_NATS_MAX_DELIVER: 10
+      LIBRARY_NATS_BACKOFF_PERIOD: 1.0
+      LIBRARY_NATS_ACK_WAIT_SECONDS: 30
+      LIBRARY_CONSUMER_FETCH_SIZE: 10
+      LIBRARY_CONSUMER_TIMEOUT_MS: 5000
+      LOG_LEVEL: INFO
+      LIBRARY_LOG_FORMAT: json
+      LIBRARY_DEFAULT_TENANT_ID: default
+
+  # ===========================================
+  # Library Outbox Relay
+  # ===========================================
+  library-outbox-relay:
+    <<: *worker-common
+    
+    build:
+      context: ..
+      dockerfile: microservices/library/Dockerfile
+    container_name: mtcg-library-outbox
+    command: ["python", "-m", "library_service.main", "outbox-relay"]
+    environment:
+      <<: *db-nats-env
+      NATS_CLIENT_ID: library-service-outbox
+      LIBRARY_OUTBOX_RELAY_INTERVAL_SECONDS: 5.0
+      LIBRARY_OUTBOX_RELAY_BATCH_SIZE: 50
+      LIBRARY_OUTBOX_RELAY_MAX_RETRIES: 3
+      LIBRARY_OUTBOX_MAX_RETRY_COUNT: 5
+      LOG_LEVEL: INFO
+      LIBRARY_LOG_FORMAT: json
