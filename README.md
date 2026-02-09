@@ -121,6 +121,61 @@ make e2e
 make full
 ```
 
+## 🔧 Development Workflow
+
+### Hot-Reload (Code Changes Without Rebuilding)
+
+All microservices have **volume mounts** configured in `docker-compose.services.yml` for instant code updates:
+
+```yaml
+volumes:
+  # Source code mounted as volumes (not COPY in Dockerfile)
+  - ../microservices/bff/src/bff_service:/app/bff_service
+  - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+  - ../packages/events/src/mtcg_events:/app/mtcg_events
+  - ../packages/mtcg-nats-common/src/mtcg_nats_common:/app/mtcg_nats_common
+```
+
+**Services with Auto-Reload:**
+- ✅ **BFF** (`--reload` flag enabled): Changes trigger automatic reload via Uvicorn WatchFiles
+- ⚠️ **Other services**: Code changes reflect immediately but require manual restart
+
+```bash
+# BFF auto-reloads on file changes (no action needed)
+# Watch logs to see: "WARNING: WatchFiles detected changes..."
+
+# Other services: restart to apply changes
+docker compose -f docker-compose.yml -f docker-compose.services.yml restart catalog
+docker compose -f docker-compose.yml -f docker-compose.services.yml restart library
+```
+
+### Test Credentials
+
+**Default test user** (auto-provisioned in BFF):
+- Email: `test@example.com`
+- Password: `__REDACTADO_PASSWORD__`
+- Tenant: `default`
+
+Use for API testing and frontend development.
+
+### Making Code Changes
+
+1. **Edit code** in your IDE (host filesystem)
+2. **BFF service**: Reloads automatically (watch logs)
+3. **Other services**: Restart the specific service
+4. **No rebuild needed** - Docker images only built once
+
+```bash
+# Example: Edit library service code
+vim ../microservices/library/src/library_service/api/routes/items.py
+
+# Apply changes (library doesn't have auto-reload yet)
+docker compose -f docker-compose.yml -f docker-compose.services.yml restart library
+
+# Check logs
+docker logs mtcg-library -f
+```
+
 ## 📊 Monitoring & Observability
 
 ### Basic Monitoring
