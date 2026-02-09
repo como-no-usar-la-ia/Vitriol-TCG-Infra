@@ -12,13 +12,21 @@ services:
   # BFF API Gateway
   # ===========================================
   bff:
-    
+
     build:
       context: ..
       dockerfile: microservices/bff/Dockerfile
     container_name: mtcg-bff
     ports:
       - "8000:8000"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ../microservices/bff/src/bff_service:/app/bff_service
+      - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+      - ../packages/events/src/mtcg_events:/app/mtcg_events
+      - ../packages/mtcg-nats-common/src/mtcg_nats_common:/app/mtcg_nats_common
+      - ../packages/mtcg-common-tests/src/mtcg_common_tests:/app/mtcg_common_tests
+    command: ["python", "-m", "bff_service.cli", "serve", "--reload"]
     environment:
       # Database
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
@@ -79,13 +87,20 @@ services:
   # Catalog Service
   # ===========================================
   catalog:
-    
+
     build:
       context: ..
       dockerfile: microservices/catalog/Dockerfile
     container_name: mtcg-catalog
     ports:
       - "8001:8001"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ../microservices/catalog/src/catalog_service:/app/catalog_service
+      - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+      - ../packages/events/src/mtcg_events:/app/mtcg_events
+      - ../packages/mtcg-nats-common/src/mtcg_nats_common:/app/mtcg_nats_common
+      - ../packages/mtcg-common-tests/src/mtcg_common_tests:/app/mtcg_common_tests
     environment: &catalog-env
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
       NATS_URL: __REDACTADO_NATS_USER_PASS__//${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222
@@ -133,13 +148,20 @@ services:
   # Library Service
   # ===========================================
   library:
-    
+
     build:
       context: ..
       dockerfile: microservices/library/Dockerfile
     container_name: mtcg-library
     ports:
       - "8002:8002"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ../microservices/library/src/library_service:/app/library_service
+      - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+      - ../packages/events/src/mtcg_events:/app/mtcg_events
+      - ../packages/mtcg-nats-common/src/mtcg_nats_common:/app/mtcg_nats_common
+      - ../packages/mtcg-common-tests/src/mtcg_common_tests:/app/mtcg_common_tests
     environment: &library-env
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
       DB_POOL_SIZE: 5
@@ -189,13 +211,20 @@ services:
   # Ingest Service
   # ===========================================
   ingest:
-    
+
     build:
       context: ..
       dockerfile: microservices/ingest/Dockerfile
     container_name: mtcg-ingest
     ports:
       - "8003:8003"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ../microservices/ingest/src/ingest_service:/app/ingest_service
+      - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+      - ../packages/events/src/mtcg_events:/app/mtcg_events
+      - ../packages/mtcg-nats-common/src/mtcg_nats_common:/app/mtcg_nats_common
+      - ../packages/mtcg-common-tests/src/mtcg_common_tests:/app/mtcg_common_tests
     environment: &ingest-env
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
       NATS_URL: __REDACTADO_NATS_USER_PASS__//${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222
@@ -240,13 +269,20 @@ services:
   # Search Service
   # ===========================================
   search:
-    
+
     build:
       context: ..
       dockerfile: microservices/search/Dockerfile
     container_name: mtcg-search
     ports:
       - "8004:8004"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ../microservices/search/src/search_service:/app/search_service
+      - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+      - ../packages/events/src/mtcg_events:/app/mtcg_events
+      - ../packages/mtcg-nats-common/src/mtcg_nats_common:/app/mtcg_nats_common
+      - ../packages/mtcg-common-tests/src/mtcg_common_tests:/app/mtcg_common_tests
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
       SEARCH_API_PORT: 8004
