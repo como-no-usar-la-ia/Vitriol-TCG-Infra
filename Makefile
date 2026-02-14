@@ -25,7 +25,7 @@ help: ## Show this help message
 	@echo ""
 	@echo "Profiles:"
 	@echo "  - Base:          postgres, nats, redis (always)"
-	@echo "  - services:      HTTP APIs (catalog, library, ingest, search, bff)"
+	@echo "  - services:      HTTP APIs (catalog, library, ingest, search, ocr, bff)"
 	@echo "  - workers:       NATS consumers & outbox relays"
 	@echo "  - observability: Prometheus, Grafana, Loki"
 
@@ -41,6 +41,7 @@ dev: ## Start infrastructure + services (development)
 	@echo "  - Library API:  http://localhost:8002"
 	@echo "  - Ingest API:   http://localhost:8003"
 	@echo "  - Search API:   http://localhost:8004"
+	@echo "  - OCR API:      http://localhost:8005"
 	@echo "  - PostgreSQL:   localhost:5432"
 	@echo "  - NATS:         localhost:4222 (monitoring: http://localhost:8222)"
 	@echo "  - Redis:        localhost:6380"
