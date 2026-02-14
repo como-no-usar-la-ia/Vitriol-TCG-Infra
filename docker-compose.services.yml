@@ -41,15 +41,15 @@ services:
       BFF_API_HOST: 0.0.0.0
       BFF_LOG_LEVEL: INFO
       BFF_LOG_FORMAT: json
-      ENVIRONMENT: development
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       BFF_DEFAULT_TENANT_ID: default
       BFF_RATE_LIMIT_PER_TENANT: 60
       BFF_RATE_LIMIT_BURST_ALLOWANCE: 10
-      # Auth rate limiting (relaxed for development/E2E testing)
-      BFF_AUTH_RATE_LIMIT_MAX_PER_IP: 100
-      BFF_AUTH_RATE_LIMIT_MAX_PER_EMAIL: 20
-      BFF_AUTH_RATE_LIMIT_WINDOW_SECONDS: 300
-      BFF_AUTH_RATE_LIMIT_LOCKOUT_SECONDS: 60
+      # Auth rate limiting (use .env values)
+      BFF_AUTH_RATE_LIMIT_MAX_PER_IP: ${BFF_AUTH_RATE_LIMIT_MAX_PER_IP:-100}
+      BFF_AUTH_RATE_LIMIT_MAX_PER_EMAIL: ${BFF_AUTH_RATE_LIMIT_MAX_PER_EMAIL:-20}
+      BFF_AUTH_RATE_LIMIT_WINDOW_SECONDS: ${BFF_AUTH_RATE_LIMIT_WINDOW_SECONDS:-300}
+      BFF_AUTH_RATE_LIMIT_LOCKOUT_SECONDS: ${BFF_AUTH_RATE_LIMIT_LOCKOUT_SECONDS:-60}
       BFF_API_TIMEOUT_SECONDS: 30
       BFF_MAX_BATCH_SIZE: 100
       BFF_STREAM_TIMEOUT_SECONDS: 300
@@ -66,6 +66,7 @@ services:
       BFF_LIBRARY_SERVICE_URL: http://library:8002
       BFF_INGEST_SERVICE_URL: http://ingest:8003
       BFF_SEARCH_SERVICE_URL: http://search:8004
+      BFF_OCR_SERVICE_URL: http://ocr:8005
     depends_on:
       postgres:
         condition: service_healthy
@@ -122,7 +123,7 @@ services:
       CATALOG_API_PORT: 8001
       CATALOG_LOG_LEVEL: INFO
       CATALOG_LOG_FORMAT: json
-      ENVIRONMENT: development
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       CATALOG_DEFAULT_TENANT_ID: default
       CATALOG_SCRYFALL_API_URL: https://api.scryfall.com
       CATALOG_SCRYFALL_BATCH_SIZE: 175
@@ -188,7 +189,7 @@ services:
       LIBRARY_API_PORT: 8002
       LOG_LEVEL: INFO
       LIBRARY_LOG_FORMAT: json
-      ENVIRONMENT: development
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       LIBRARY_DEFAULT_TENANT_ID: default
       LIBRARY_RATE_LIMIT_PER_TENANT: 60
       LIBRARY_RATE_LIMIT_BURST_ALLOWANCE: 10
@@ -247,7 +248,7 @@ services:
       INGEST_API_PORT: 8003
       INGEST_LOG_LEVEL: INFO
       INGEST_LOG_FORMAT: json
-      ENVIRONMENT: development
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       INGEST_DEFAULT_TENANT_ID: default
       INGEST_API_MAX_PAGE_SIZE: 100
     depends_on:
@@ -288,7 +289,7 @@ services:
       SEARCH_API_PORT: 8004
       SEARCH_LOG_LEVEL: INFO
       SEARCH_LOG_FORMAT: json
-      ENVIRONMENT: development
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       SEARCH_DEFAULT_TENANT_ID: default
       SEARCH_API_MAX_PAGE_SIZE: 100
       SEARCH_FUZZY_DISTANCE: 2
@@ -303,6 +304,39 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
+    networks:
+      - mtcg-network
+
+  # ===========================================
+  # OCR Service
+  # ===========================================
+  ocr:
+
+    build:
+      context: ..
+      dockerfile: microservices/ocr/Dockerfile
+    container_name: mtcg-ocr
+    ports:
+      - "8005:8005"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ../microservices/ocr/src/ocr_service:/app/ocr_service
+    environment:
+      OCR_API_PORT: 8005
+      OCR_LOG_LEVEL: INFO
+      OCR_LOG_FORMAT: json
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      OCR_MAX_IMAGE_SIZE_MB: 10
+      OCR_MAX_IMAGE_WIDTH: 2048
+      OCR_CROP_TOP_RATIO: 0.25
+      OCR_MIN_CONFIDENCE: 0.3
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8005/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     networks:
       - mtcg-network
 
@@ -330,6 +364,8 @@ services:
       catalog:
         condition: service_healthy
       ingest:
+        condition: service_healthy
+      ocr:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://bff:8000/health"]
