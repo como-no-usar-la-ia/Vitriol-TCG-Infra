@@ -67,6 +67,7 @@ services:
       BFF_INGEST_SERVICE_URL: http://ingest:8003
       BFF_SEARCH_SERVICE_URL: http://search:8004
       BFF_OCR_SERVICE_URL: http://ocr:8005
+      BFF_VECTOR_SERVICE_URL: http://vector:8006
     depends_on:
       postgres:
         condition: service_healthy
@@ -341,6 +342,56 @@ services:
       - mtcg-network
 
   # ===========================================
+  # Vector Indexer Service
+  # ===========================================
+  vector:
+
+    build:
+      context: ..
+      dockerfile: microservices/vector/Dockerfile
+    container_name: mtcg-vector
+    ports:
+      - "8006:8006"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ../microservices/vector/src/vector_service:/app/vector_service
+      - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+      - ../packages/events/src/mtcg_events:/app/mtcg_events
+      - ../packages/mtcg-nats-common/src/mtcg_nats_common:/app/mtcg_nats_common
+      - ../packages/mtcg-common-tests/src/mtcg_common_tests:/app/mtcg_common_tests
+      # HuggingFace model cache (persisted across restarts)
+      - vector-hf-cache:/app/.cache/huggingface
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      NATS_URL: __REDACTADO_NATS_USER_PASS__//${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222
+      NATS_CLIENT_ID: vector-service
+      VECTOR_API_PORT: 8006
+      VECTOR_LOG_LEVEL: INFO
+      VECTOR_LOG_FORMAT: json
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      VECTOR_DEFAULT_TENANT_ID: default
+      VECTOR_EMBEDDING_PROVIDER: ${VECTOR_EMBEDDING_PROVIDER:-bge-m3}
+      VECTOR_EMBEDDING_DIMENSIONS: ${VECTOR_EMBEDDING_DIMENSIONS:-1024}
+      VECTOR_EMBEDDING_MODEL_NAME: ${VECTOR_EMBEDDING_MODEL_NAME:-intfloat/multilingual-e5-large}
+      VECTOR_INDEX_BATCH_SIZE: ${VECTOR_INDEX_BATCH_SIZE:-100}
+      VECTOR_GLM_API_KEY: ${VECTOR_GLM_API_KEY:-}
+      HF_HOME: /app/.cache/huggingface
+    depends_on:
+      postgres:
+        condition: service_healthy
+      __REDACTADO_NATS_USER_PASS__
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8006/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - mtcg-network
+
+  # ===========================================
   # Nginx - Reverse Proxy
   # ===========================================
   nginx:
@@ -380,3 +431,4 @@ services:
 volumes:
   nginx-cache:
   nginx-logs:
+  vector-hf-cache:

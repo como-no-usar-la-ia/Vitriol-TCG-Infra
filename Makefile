@@ -13,7 +13,7 @@
 #   make ps       # Show running containers
 # ============================================================================
 
-.PHONY: help dev e2e full down clean logs ps restart rebuild
+.PHONY: help dev e2e full demo demo-down down clean logs ps restart rebuild
 
 # Default target
 .DEFAULT_GOAL := help
@@ -25,7 +25,7 @@ help: ## Show this help message
 	@echo ""
 	@echo "Profiles:"
 	@echo "  - Base:          postgres, nats, redis (always)"
-	@echo "  - services:      HTTP APIs (catalog, library, ingest, search, ocr, bff)"
+	@echo "  - services:      HTTP APIs (catalog, library, ingest, search, ocr, vector, bff)"
 	@echo "  - workers:       NATS consumers & outbox relays"
 	@echo "  - observability: Prometheus, Grafana, Loki"
 
@@ -42,12 +42,13 @@ dev: ## Start infrastructure + services (development)
 	@echo "  - Ingest API:   http://localhost:8003"
 	@echo "  - Search API:   http://localhost:8004"
 	@echo "  - OCR API:      http://localhost:8005"
+	@echo "  - Vector API:   http://localhost:8006"
 	@echo "  - PostgreSQL:   localhost:5432"
 	@echo "  - NATS:         localhost:4222 (monitoring: http://localhost:8222)"
 	@echo "  - Redis:        localhost:6380"
 	@echo ""
 
-e2e: ## Start infrastructure + services + workers (E2E testing)
+e2e: ## Start infra + services + workers (E2E testing)
 	@echo "Starting E2E stack (infra + services + workers)..."
 	docker compose \
 		-f docker-compose.yml \
@@ -89,6 +90,39 @@ full: ## Start everything (infra + services + workers + observability)
 	@echo "Database Metrics:"
 	@echo "  🐘 Postgres Exporter: http://localhost:9187/metrics"
 	@echo ""
+
+demo: ## Start demo stack (services + workers, no observability) + warmup
+	@echo "Starting demo stack..."
+	docker compose \
+		-f docker-compose.yml \
+		-f docker-compose.services.yml \
+		-f docker-compose.workers.yml \
+		up -d
+	@echo ""
+	@echo "⏳ Waiting for services to be ready..."
+	@sleep 8
+	@echo "⏳ Warming up semantic search model (this takes ~30s on first run)..."
+	@curl -sf -X POST http://localhost:8006/vector/search \
+		-H 'Content-Type: application/json' \
+		-d '{"query":"warmup","limit":1}' > /dev/null 2>&1 && \
+		echo "✅ Semantic search model loaded!" || \
+		echo "⚠️  Vector service not ready yet — model will load on first search"
+	@echo ""
+	@echo "✅ Demo stack running!"
+	@echo ""
+	@echo "📱 Connect phones to the same WiFi as this machine."
+	@echo "   API: http://$$(hostname -I | awk '{print $$1}'):8000"
+	@echo ""
+	@echo "🔑 Demo user: demo2@example.com / Xk9#mP2\$$vL7@nQ"
+	@echo ""
+
+demo-down: ## Stop demo stack
+	@echo "Stopping demo stack..."
+	docker compose \
+		-f docker-compose.yml \
+		-f docker-compose.services.yml \
+		-f docker-compose.workers.yml \
+		down
 
 down: ## Stop all containers
 	@echo "Stopping all containers..."

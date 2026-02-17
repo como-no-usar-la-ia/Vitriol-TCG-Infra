@@ -137,3 +137,27 @@ services:
       LIBRARY_OUTBOX_MAX_RETRY_COUNT: 5
       LOG_LEVEL: INFO
       LIBRARY_LOG_FORMAT: json
+
+  # ===========================================
+  # Vector Indexer Consumer
+  # ===========================================
+  vector-consumer:
+    <<: *worker-common
+
+    build:
+      context: ..
+      dockerfile: microservices/vector/Dockerfile
+    container_name: mtcg-vector-consumer
+    command: ["python", "-m", "vector_service.main", "consumer"]
+    environment:
+      <<: *db-nats-env
+      NATS_CLIENT_ID: vector-service-consumer
+      VECTOR_NATS_MAX_DELIVER: 10
+      VECTOR_NATS_ACK_WAIT_SECONDS: 60
+      VECTOR_CONSUMER_FETCH_SIZE: 5
+      VECTOR_CONSUMER_TIMEOUT_MS: 5000
+      VECTOR_EMBEDDING_PROVIDER: bge-m3
+      VECTOR_LOG_LEVEL: INFO
+      VECTOR_LOG_FORMAT: json
+    volumes:
+      - vector-hf-cache:/app/.cache/huggingface
