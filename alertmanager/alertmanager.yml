@@ -1,5 +1,11 @@
 global:
   resolve_timeout: 5m
+  # SMTP configuration for email notifications (Gmail)
+  smtp_smarthost: 'smtp.gmail.com:587'
+  smtp_from: 'correo-2@example.invalid'
+  smtp_auth_username: 'correo-2@example.invalid'
+  smtp_auth_password: '__REDACTADO_ALERTMANAGER_SMTP_PASSWORD__'
+  smtp_require_tls: true
 
 route:
   group_by: ['alertname', 'cluster', 'service']
@@ -17,25 +23,23 @@ route:
 
 receivers:
   - name: 'default'
-    # Add your notification channels here (Slack, email, etc.)
-    # Example:
-    # slack_configs:
-    #   - api_url: 'YOUR_WEBHOOK_URL'
-    #     channel: '#alerts'
-    #     title: 'Alert: {{ .GroupLabels.alertname }}'
-    #     text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+    email_configs:
+      - to: 'correo-2@example.invalid'
+        send_resolved: true
 
   - name: 'critical'
-    # Critical alerts (services down, database issues)
-    # slack_configs:
-    #   - api_url: 'YOUR_WEBHOOK_URL'
-    #     channel: '#critical-alerts'
+    email_configs:
+      - to: 'correo-2@example.invalid'
+        send_resolved: true
+        headers:
+          Subject: '[CRITICAL] MTCG Alert: {{ .GroupLabels.alertname }}'
 
   - name: 'warning'
-    # Warning alerts (high latency, degraded performance)
-    # slack_configs:
-    #   - api_url: 'YOUR_WEBHOOK_URL'
-    #     channel: '#warnings'
+    email_configs:
+      - to: 'correo-2@example.invalid'
+        send_resolved: true
+        headers:
+          Subject: '[WARNING] MTCG Alert: {{ .GroupLabels.alertname }}'
 
 inhibit_rules:
   - source_match:

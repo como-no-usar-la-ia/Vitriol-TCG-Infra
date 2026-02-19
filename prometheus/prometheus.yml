@@ -6,15 +6,15 @@ global:
     cluster: 'mtcg-dev'
     environment: 'development'
 
-# Alertmanager configuration (optional, for future use)
-# alerting:
-#   alertmanagers:
-#     - static_configs:
-#         - targets: ['alertmanager:9093']
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
 
 # Load rules once and periodically evaluate them
-# rule_files:
-#   - 'alerts.yml'
+rule_files:
+  - 'alerts.yml'
 
 scrape_configs:
   # Microservicios - BFF API Gateway
@@ -56,6 +56,30 @@ scrape_configs:
         labels:
           service: 'search'
           component: 'search-engine'
+
+  # OCR Service
+  - job_name: 'ocr'
+    static_configs:
+      - targets: ['host.docker.internal:8005']
+        labels:
+          service: 'ocr'
+          component: 'text-extraction'
+
+  # Vector Indexer Service
+  - job_name: 'vector'
+    static_configs:
+      - targets: ['host.docker.internal:8006']
+        labels:
+          service: 'vector'
+          component: 'embedding-indexer'
+
+  # Postgres Exporter - Database metrics
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+        labels:
+          service: 'postgres'
+          component: 'database'
 
   # cAdvisor - Container metrics
   - job_name: 'cadvisor'

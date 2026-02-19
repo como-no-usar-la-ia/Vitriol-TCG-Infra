@@ -131,6 +131,8 @@ services:
       CATALOG_SCRYFALL_RATE_LIMIT_DELAY: 0.05
       CATALOG_CARD_CACHE_TTL_SECONDS: 3600
       CATALOG_API_MAX_PAGE_SIZE: 100
+      # Observability - Tempo distributed tracing
+      TEMPO_ENDPOINT: http://tempo:4317
     depends_on:
       postgres:
         condition: service_healthy
@@ -194,6 +196,8 @@ services:
       LIBRARY_DEFAULT_TENANT_ID: default
       LIBRARY_RATE_LIMIT_PER_TENANT: 60
       LIBRARY_RATE_LIMIT_BURST_ALLOWANCE: 10
+      # Observability - Tempo distributed tracing
+      TEMPO_ENDPOINT: http://tempo:4317
     depends_on:
       postgres:
         condition: service_healthy
@@ -252,6 +256,8 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-development}
       INGEST_DEFAULT_TENANT_ID: default
       INGEST_API_MAX_PAGE_SIZE: 100
+      # Observability - Tempo distributed tracing
+      TEMPO_ENDPOINT: http://tempo:4317
     depends_on:
       postgres:
         condition: service_healthy
@@ -295,6 +301,8 @@ services:
       SEARCH_API_MAX_PAGE_SIZE: 100
       SEARCH_FUZZY_DISTANCE: 2
       SEARCH_CACHE_TTL_SECONDS: 300
+      # Observability - Tempo distributed tracing
+      TEMPO_ENDPOINT: http://tempo:4317
     depends_on:
       postgres:
         condition: service_healthy
@@ -331,6 +339,8 @@ services:
       OCR_MAX_IMAGE_WIDTH: 2048
       OCR_CROP_TOP_RATIO: 0.25
       OCR_MIN_CONFIDENCE: 0.3
+      # Observability - Tempo distributed tracing
+      TEMPO_ENDPOINT: http://tempo:4317
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8005/health')"]
@@ -376,6 +386,8 @@ services:
       VECTOR_INDEX_BATCH_SIZE: ${VECTOR_INDEX_BATCH_SIZE:-100}
       VECTOR_GLM_API_KEY: ${VECTOR_GLM_API_KEY:-}
       HF_HOME: /app/.cache/huggingface
+      # Observability - Tempo distributed tracing
+      TEMPO_ENDPOINT: http://tempo:4317
     depends_on:
       postgres:
         condition: service_healthy

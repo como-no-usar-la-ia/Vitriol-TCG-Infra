@@ -282,6 +282,8 @@ services:
       - "3001:3001"
     volumes:
       - uptime-kuma-data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:3001"]
