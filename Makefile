@@ -14,6 +14,9 @@
 # ============================================================================
 
 .PHONY: help dev e2e full demo demo-down down clean logs ps restart rebuild
+.PHONY: test-setup test test-unit test-infra test-infra-down test-integration
+.PHONY: backup restore logs-svc
+.PHONY: alembic-upgrade alembic-upgrade-test alembic-downgrade alembic-current alembic-history alembic-stamp alembic-revision
 
 # Default target
 .DEFAULT_GOAL := help
@@ -28,6 +31,14 @@ help: ## Show this help message
 	@echo "  - services:      HTTP APIs (catalog, library, ingest, search, ocr, vector, bff)"
 	@echo "  - workers:       NATS consumers & outbox relays"
 	@echo "  - observability: Prometheus, Grafana, Loki"
+	@echo ""
+	@echo "Database Migrations (Alembic):"
+	@echo "  - alembic-upgrade:       Apply migrations to mtcg"
+	@echo "  - alembic-upgrade-test:  Apply migrations to mtcg_test"
+	@echo "  - alembic-stamp:         Mark DB as current (existing DBs)"
+	@echo "  - alembic-revision:      Create new migration (MSG='description')"
+	@echo "  - alembic-current:       Show current version"
+	@echo "  - alembic-history:       Show migration history"
 
 dev: ## Start infrastructure + services (development)
 	@echo "Starting development stack (infra + services)..."
@@ -133,9 +144,15 @@ down: ## Stop all containers
 		-f docker-compose.observability.yml \
 		down
 
-clean: ## Stop containers and remove volumes (DESTRUCTIVE)
+clean: ## Backup + stop containers and remove volumes (DESTRUCTIVE)
 	@echo "⚠️  WARNING: This will delete all data (databases, logs, etc.)"
-	@read -p "Are you sure? [y/N] " -n 1 -r; \
+	@mkdir -p ../backups
+	@filename="../backups/mtcg_$$(date +%Y%m%d_%H%M%S).sql"; \
+	echo "Creating backup before clean..."; \
+	docker exec mtcg-postgres pg_dump -U $${POSTGRES_USER:-mtcg} --no-password mtcg > $$filename 2>/dev/null && \
+		echo "✅ Backup saved: $$filename" || \
+		echo "⚠️  Could not create backup (DB may not exist yet)";
+	@read -p "Are you sure you want to clean? [y/N] " -n 1 -r; \
 	echo; \
 	if [[ $$REPLY =~ ^[Yy]$$ ]]; then \
 		echo "Cleaning up..."; \
@@ -145,7 +162,7 @@ clean: ## Stop containers and remove volumes (DESTRUCTIVE)
 			-f docker-compose.workers.yml \
 			-f docker-compose.observability.yml \
 			down -v; \
-		echo "✅ Cleaned up!"; \
+		echo "✅ Cleaned up! Backup available in backups/"; \
 	else \
 		echo "Cancelled."; \
 	fi
@@ -211,3 +228,176 @@ workers: ## Start workers only (requires infra + services)
 
 obs: ## Start observability stack only
 	docker compose -f docker-compose.observability.yml up -d
+
+# ============================================================================
+# Testing
+# ============================================================================
+
+test-setup: ## Create mtcg_test database (idempotent, safe to run multiple times)
+	@echo "Setting up test database..."
+	@docker exec mtcg-postgres psql -U $${POSTGRES_USER:-mtcg} \
+		-c "CREATE DATABASE mtcg_test;" 2>/dev/null \
+		&& echo "✅ mtcg_test created" \
+		|| echo "ℹ️  mtcg_test already exists"
+	@echo "Schema will be created automatically when running pytest."
+
+test: ## Run all tests across all microservices (requires make dev running)
+	@echo "Running all tests..."
+	@set -a; . .env.test; set +a; \
+	failed=0; \
+	for svc in ingest catalog library search bff ocr vector; do \
+		echo ""; \
+		echo "━━━ $$svc ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"; \
+		cd ../microservices/$$svc \
+			&& source .venv/bin/activate \
+			&& pytest tests/ -q --tb=__REDACTADO_INTERNAL_API_SECRET__ \
+			|| failed=$$((failed + 1)); \
+		cd ../../infra; \
+	done; \
+	echo ""; \
+	if [ $$failed -eq 0 ]; then \
+		echo "✅ All services passed"; \
+	else \
+		echo "❌ $$failed service(s) had failures"; \
+		exit 1; \
+	fi
+
+test-unit: ## Run only unit tests (no integration, no infra required)
+	@echo "Running unit tests only..."
+	@set -a; . .env.test; set +a; \
+	for svc in ingest catalog library search bff ocr vector; do \
+		echo ""; \
+		echo "--- $$svc (unit) ---"; \
+		cd ../microservices/$$svc \
+			&& source .venv/bin/activate \
+			&& pytest tests/ -m "not integration" -q --tb=__REDACTADO_INTERNAL_API_SECRET__; \
+		cd ../../infra; \
+	done
+
+test-infra: ## Start isolated test infrastructure (separate NATS for tests)
+	@echo "Starting test infrastructure..."
+	docker compose -f docker-compose.test.yml up -d
+	@echo ""
+	@echo "Waiting for test NATS to be ready..."
+	@sleep 3
+	@echo "✅ Test infrastructure running!"
+	@echo ""
+	@echo "Test NATS:"
+	@echo "  - URL:      __REDACTADO_NATS_USER_PASS__//localhost:4223"
+	@echo "  - Monitor:  http://localhost:8223"
+	@echo ""
+	@echo "Run 'make test-infra-down' to stop."
+
+test-infra-down: ## Stop test infrastructure
+	@echo "Stopping test infrastructure..."
+	docker compose -f docker-compose.test.yml down -v
+	@echo "✅ Test infrastructure stopped."
+
+test-integration: test-infra ## Run integration tests (starts isolated NATS first)
+	@echo "Running integration tests with isolated NATS..."
+	@bash -c 'set -a; \
+	export TEST_NATS_URL="__REDACTADO_NATS_USER_PASS__//localhost:4223"; \
+	. .env.test; set +a; \
+	failed=0; \
+	for svc in ingest catalog library; do \
+		echo ""; \
+		echo "━━━ $$svc (integration) ━━━━━━━━━━━━━━━━━━━"; \
+		cd ../microservices/$$svc \
+			&& source .venv/bin/activate \
+			&& pytest tests/ -m "integration" -q --tb=__REDACTADO_INTERNAL_API_SECRET__ \
+			|| failed=$$((failed + 1)); \
+		cd ../../infra; \
+	done; \
+	echo ""; \
+	if [ $$failed -eq 0 ]; then \
+		echo "✅ All integration tests passed"; \
+	else \
+		echo "❌ $$failed service(s) had failures"; \
+	fi'
+
+# ============================================================================
+# Backup & Restore
+# ============================================================================
+
+backup: ## Dump mtcg database to backups/ directory
+	@mkdir -p ../backups
+	@filename="../backups/mtcg_$$(date +%Y%m%d_%H%M%S).sql"; \
+	echo "Dumping mtcg database to $$filename..."; \
+	docker exec mtcg-postgres pg_dump \
+		-U $${POSTGRES_USER:-mtcg} \
+		--no-password \
+		mtcg > $$filename \
+	&& echo "✅ Backup saved: $$filename" \
+	&& ls -lh $$filename \
+	|| echo "❌ Backup failed"
+
+restore: ## Restore database from latest backup in backups/ (DESTRUCTIVE)
+	@latest=$$(ls -t ../backups/mtcg_*.sql 2>/dev/null | head -1); \
+	if [ -z "$$latest" ]; then \
+		echo "❌ No backups found in backups/"; exit 1; \
+	fi; \
+	echo "⚠️  Restoring from: $$latest"; \
+	read -p "This will overwrite the mtcg database. Continue? [y/N] " -n 1 -r; \
+	echo; \
+	if [[ $$REPLY =~ ^[Yy]$$ ]]; then \
+		docker exec -i mtcg-postgres psql \
+			-U $${POSTGRES_USER:-mtcg} \
+			-d mtcg < $$latest \
+		&& echo "✅ Restore complete"; \
+	else \
+		echo "Cancelled."; \
+	fi
+
+# ============================================================================
+# Logging
+# ============================================================================
+
+logs-svc: ## Tail logs for a specific service. Usage: make logs-svc SVC=bff
+	@if [ -z "$(SVC)" ]; then echo "Usage: make logs-svc SVC=<service>"; exit 1; fi
+	docker logs -f mtcg-$(SVC) --tail=100
+
+# ============================================================================
+# Alembic Migrations
+# ============================================================================
+
+.PHONY: alembic-upgrade alembic-upgrade-test alembic-downgrade alembic-current alembic-history alembic-stamp alembic-revision
+
+# Use catalog venv for alembic (has all dependencies)
+ALEMBIC_VENV = ../microservices/catalog/.venv/bin/activate
+ALEMBIC_CD = cd alembic &&
+
+alembic-upgrade: ## Apply all pending migrations to mtcg database
+	@echo "Applying migrations to mtcg..."
+	@bash -c 'set -a; . .env; set +a; \
+	source $(ALEMBIC_VENV) && $(ALEMBIC_CD) DATABASE_URL="postgresql+asyncpg://$${POSTGRES_USER:-mtcg}:$${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@localhost:5432/$${POSTGRES_DB:-mtcg}" alembic upgrade head'
+	@echo "✅ Migrations applied"
+
+alembic-upgrade-test: ## Apply all pending migrations to mtcg_test database
+	@echo "Applying migrations to mtcg_test..."
+	@bash -c 'set -a; . .env; set +a; \
+	source $(ALEMBIC_VENV) && $(ALEMBIC_CD) DATABASE_URL="postgresql+asyncpg://$${POSTGRES_USER:-mtcg}:$${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@localhost:5432/mtcg_test" alembic upgrade head'
+	@echo "✅ Test database migrations applied"
+
+alembic-downgrade: ## Rollback last migration
+	@echo "Rolling back last migration..."
+	@bash -c 'set -a; . .env; set +a; \
+	source $(ALEMBIC_VENV) && $(ALEMBIC_CD) DATABASE_URL="postgresql+asyncpg://$${POSTGRES_USER:-mtcg}:$${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@localhost:5432/$${POSTGRES_DB:-mtcg}" alembic downgrade -1'
+
+alembic-current: ## Show current migration version
+	@bash -c 'set -a; . .env; set +a; \
+	source $(ALEMBIC_VENV) && $(ALEMBIC_CD) DATABASE_URL="postgresql+asyncpg://$${POSTGRES_USER:-mtcg}:$${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@localhost:5432/$${POSTGRES_DB:-mtcg}" alembic current'
+
+alembic-history: ## Show migration history
+	@bash -c 'source $(ALEMBIC_VENV) && $(ALEMBIC_CD) alembic history'
+
+alembic-stamp: ## Mark current DB as up-to-date without running migrations (for existing DBs)
+	@echo "Stamping database with current migration version..."
+	@bash -c 'set -a; . .env; set +a; \
+	source $(ALEMBIC_VENV) && $(ALEMBIC_CD) DATABASE_URL="postgresql+asyncpg://$${POSTGRES_USER:-mtcg}:$${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@localhost:5432/$${POSTGRES_DB:-mtcg}" alembic stamp head'
+	@echo "✅ Database marked as up-to-date"
+
+alembic-revision: ## Create new migration from model changes. Usage: make alembic-revision MSG="add new column"
+	@if [ -z "$(MSG)" ]; then echo "Usage: make alembic-revision MSG=\"description\""; exit 1; fi
+	@echo "Creating migration: $(MSG)"
+	@bash -c 'set -a; . .env; set +a; \
+	source $(ALEMBIC_VENV) && $(ALEMBIC_CD) DATABASE_URL="postgresql+asyncpg://$${POSTGRES_USER:-mtcg}:$${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@localhost:5432/$${POSTGRES_DB:-mtcg}" alembic revision --autogenerate -m "$(MSG)"'

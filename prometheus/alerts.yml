@@ -3,7 +3,7 @@ groups:
     interval: 30s
     rules:
       - alert: ServiceDown
-        expr: up{job=~"bff|catalog|library|ingest|search"} == 0
+        expr: up{job=~"bff|catalog|library|ingest|search|ocr|vector"} == 0
         for: 1m
         labels:
           severity: critical
@@ -33,13 +33,13 @@ groups:
     interval: 30s
     rules:
       - alert: WorkerDown
-        expr: up{job=~".*-consumer|.*-outbox-relay"} == 0
-        for: 2m
+        expr: (time() - container_last_seen{name=~"mtcg-catalog-consumer|mtcg-library-consumer|mtcg-vector-consumer|mtcg-catalog-outbox|mtcg-library-outbox|mtcg-ingest-outbox"}) > 120
+        for: 0m
         labels:
           severity: critical
         annotations:
-          summary: "Worker {{ $labels.job }} is down"
-          description: "Worker {{ $labels.job }} has been down for more than 2 minutes."
+          summary: "Worker {{ $labels.name }} is down"
+          description: "Worker container {{ $labels.name }} has not been seen by cAdvisor for more than 2 minutes."
 
   - name: database_alerts
     interval: 30s

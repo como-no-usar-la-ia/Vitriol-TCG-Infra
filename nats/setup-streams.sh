@@ -101,7 +101,37 @@ nats stream add S_DLQ \
 
 echo ""
 echo "=========================================="
+echo "Verifying Stream Setup (Health Gate)"
+echo "=========================================="
+echo ""
+
+# List of required streams
+REQUIRED_STREAMS="S_CMD S_EVT S_SYS S_DLQ"
+VERIFICATION_FAILED=0
+
+for stream in $REQUIRED_STREAMS; do
+    echo -n "Verifying $stream... "
+    if nats stream info "$stream" --server="$NATS_URL" > /dev/null 2>&1; then
+        echo "✓ OK"
+    else
+        echo "✗ FAILED"
+        VERIFICATION_FAILED=1
+    fi
+done
+
+echo ""
+
+if [ $VERIFICATION_FAILED -eq 1 ]; then
+    echo "=========================================="
+    echo "ERROR: Stream verification failed!"
+    echo "Some streams were not created properly."
+    echo "=========================================="
+    exit 1
+fi
+
+echo "=========================================="
 echo "Stream setup complete!"
+echo "All required streams verified."
 echo "=========================================="
 echo ""
 

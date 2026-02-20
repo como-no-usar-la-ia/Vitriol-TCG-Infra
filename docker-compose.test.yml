@@ -1,0 +1,55 @@
+# Docker Compose for Test Infrastructure
+# Isolated NATS instance for integration tests to avoid conflicts with dev workers
+#
+# Usage:
+#   make test-infra      # Start test NATS
+#   make test-infra-down # Stop test NATS
+#   make test            # Runs with TEST_NATS_URL pointing to test instance
+
+services:
+  nats-test:
+    image: nats:2.10-alpine
+    container_name: mtcg-nats-test
+    ports:
+      - "4223:4222"
+      - "8223:8222"  # Monitor port
+    command:
+      - "--http_port=8222"
+      - "--jetstream"
+      - "--store_dir=/data"
+      # No authentication for simplicity in local tests
+    volumes:
+      - nats-test-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: "no"  # Don't auto-restart, tests should manage lifecycle
+    networks:
+      - mtcg-network
+
+  # Test NATS setup - creates streams for integration tests
+  nats-test-setup:
+    image: natsio/nats-box:latest
+    container_name: mtcg-nats-test-setup
+    depends_on:
+      nats-test:
+        condition: service_healthy
+    environment:
+      NATS_URL: __REDACTADO_NATS_USER_PASS__//nats-test:4222
+    volumes:
+      - ./__REDACTADO_NATS_USER_PASS__/scripts:ro
+    entrypoint: ["/bin/sh", "/scripts/setup-streams.sh"]
+    restart: "no"
+    networks:
+      - mtcg-network
+
+volumes:
+  nats-test-data:
+
+networks:
+  mtcg-network:
+    name: infra_mtcg-network
+    external: true

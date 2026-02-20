@@ -330,6 +330,7 @@ services:
     volumes:
       # Mount source code for hot-reload in development
       - ../microservices/ocr/src/ocr_service:/app/ocr_service
+      - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
     environment:
       OCR_API_PORT: 8005
       OCR_LOG_LEVEL: INFO
@@ -400,6 +401,13 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+    # Memory limits for embedding model (~1.5GB) + Python runtime
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+        reservations:
+          memory: 2g
     networks:
       - mtcg-network
 
