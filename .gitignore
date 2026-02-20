@@ -20,3 +20,16 @@ Thumbs.db
 
 # Logs
 *.log
+nohup.out
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Backups
+*.backup
+*.bak
+*.old
