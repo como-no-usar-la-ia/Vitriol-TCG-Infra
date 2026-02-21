@@ -14,7 +14,7 @@
 # ============================================================================
 
 .PHONY: help dev e2e full demo demo-down down clean logs ps restart rebuild
-.PHONY: test-setup test test-unit test-infra test-infra-down test-integration
+.PHONY: test-ready test-setup test test-unit test-infra test-infra-down test-integration
 .PHONY: backup restore logs-svc
 .PHONY: alembic-upgrade alembic-upgrade-test alembic-downgrade alembic-current alembic-history alembic-stamp alembic-revision
 
@@ -39,6 +39,9 @@ help: ## Show this help message
 	@echo "  - alembic-revision:      Create new migration (MSG='description')"
 	@echo "  - alembic-current:       Show current version"
 	@echo "  - alembic-history:       Show migration history"
+	@echo ""
+	@echo "CI/CD Quick Start:"
+	@echo "  - test-ready:            Full setup after 'docker system prune'"
 
 dev: ## Start infrastructure + services (development)
 	@echo "Starting development stack (infra + services)..."
@@ -233,17 +236,58 @@ obs: ## Start observability stack only
 # Testing
 # ============================================================================
 
+test-ready: ## Full setup for tests (infra + DBs + migrations) - use after docker system prune
+	@echo "🚀 Setting up complete test environment..."
+	@echo ""
+	@echo "Step 1/5: Starting infrastructure (postgres, nats, redis)..."
+	docker compose -f docker-compose.yml up -d
+	@echo "✅ Infrastructure started"
+	@echo ""
+	@echo "Step 2/5: Waiting for PostgreSQL to be ready..."
+	@for i in 1 2 3 4 5 6 7 8 9 10; do \
+		docker exec mtcg-postgres pg_isready -U $${POSTGRES_USER:-mtcg} >/dev/null 2>&1 && break; \
+		echo "  Waiting... ($$i/10)"; \
+		sleep 1; \
+	done
+	@docker exec mtcg-postgres pg_isready -U $${POSTGRES_USER:-mtcg} >/dev/null 2>&1 || { echo "❌ PostgreSQL not ready"; exit 1; }
+	@echo "✅ PostgreSQL ready"
+	@echo ""
+	@echo "Step 3/5: Creating test database..."
+	@docker exec mtcg-postgres psql -U $${POSTGRES_USER:-mtcg} \
+		-c "CREATE DATABASE mtcg_test;" 2>/dev/null \
+		&& echo "✅ mtcg_test created" \
+		|| echo "ℹ️  mtcg_test already exists"
+	@echo ""
+	@echo "Step 4/5: Running migrations on mtcg..."
+	@$(MAKE) --no-print-directory alembic-upgrade
+	@echo ""
+	@echo "Step 5/5: Running migrations on mtcg_test..."
+	@$(MAKE) --no-print-directory alembic-upgrade-test
+	@echo ""
+	@echo "═══════════════════════════════════════════════════════════════"
+	@echo "✅ Test environment ready!"
+	@echo "═══════════════════════════════════════════════════════════════"
+	@echo ""
+	@echo "Databases:"
+	@echo "  - mtcg      (main DB, schema ready)"
+	@echo "  - mtcg_test (test DB, schema ready)"
+	@echo ""
+	@echo "Next steps:"
+	@echo "  - Run tests:        make test"
+	@echo "  - Start services:   make dev"
+	@echo "  - Full stack:       make full"
+	@echo ""
+
 test-setup: ## Create mtcg_test database (idempotent, safe to run multiple times)
 	@echo "Setting up test database..."
 	@docker exec mtcg-postgres psql -U $${POSTGRES_USER:-mtcg} \
 		-c "CREATE DATABASE mtcg_test;" 2>/dev/null \
 		&& echo "✅ mtcg_test created" \
 		|| echo "ℹ️  mtcg_test already exists"
-	@echo "Schema will be created automatically when running pytest."
 
 test: ## Run all tests across all microservices (requires make dev running)
 	@echo "Running all tests..."
-	@set -a; . .env.test; set +a; \
+	@bash -c 'set -a; . .env.test; set +a; \
 	failed=0; \
 	for svc in ingest catalog library search bff ocr vector; do \
 		echo ""; \
@@ -260,11 +304,11 @@ test: ## Run all tests across all microservices (requires make dev running)
 	else \
 		echo "❌ $$failed service(s) had failures"; \
 		exit 1; \
-	fi
+	fi'
 
 test-unit: ## Run only unit tests (no integration, no infra required)
 	@echo "Running unit tests only..."
-	@set -a; . .env.test; set +a; \
+	@bash -c 'set -a; . .env.test; set +a; \
 	for svc in ingest catalog library search bff ocr vector; do \
 		echo ""; \
 		echo "--- $$svc (unit) ---"; \
@@ -272,7 +316,7 @@ test-unit: ## Run only unit tests (no integration, no infra required)
 			&& source .venv/bin/activate \
 			&& pytest tests/ -m "not integration" -q --tb=__REDACTADO_INTERNAL_API_SECRET__; \
 		cd ../../infra; \
-	done
+	done'
 
 test-infra: ## Start isolated test infrastructure (separate NATS for tests)
 	@echo "Starting test infrastructure..."

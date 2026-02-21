@@ -203,6 +203,55 @@ Start with `make full` to enable:
 
 📖 **Full guide**: [OBSERVABILITY.md](./OBSERVABILITY.md)
 
+## 🧪 Testing
+
+### Quick Test Setup
+
+After a clean rebuild (`docker system prune -a --volumes`), use the unified setup command:
+
+```bash
+# Setup everything needed for tests (infra + DBs + migrations)
+make test-ready
+
+# Run all tests
+make test
+```
+
+### Test Commands
+
+| Command | Description |
+|---------|-------------|
+| `make test-ready` | Full setup: infra + databases + migrations |
+| `make test` | Run all 1271 tests across all services |
+| `make test-unit` | Run only unit tests (no infra needed) |
+| `make test-integration` | Run integration tests (starts isolated NATS) |
+
+### Test Database
+
+Tests use a separate database (`mtcg_test`) to avoid affecting development data.
+
+- **Schema**: Managed by Alembic migrations (not auto-created by tests)
+- **Setup**: `make test-ready` creates DB and applies migrations
+- **Isolation**: Each test cleans up its own data
+
+### E2E Tests
+
+E2E tests require full infrastructure with workers and are skipped by default:
+
+```bash
+# Enable E2E tests (requires workers + catalog data)
+E2E_TESTS_ENABLED=1 make test
+```
+
+### Database Migrations
+
+```bash
+make alembic-current      # Show current migration version
+make alembic-upgrade      # Apply migrations to mtcg
+make alembic-upgrade-test # Apply migrations to mtcg_test
+make alembic-history      # Show migration history
+```
+
 ## 📚 Documentation
 
 - **Quick Start**: This file (you are here)
