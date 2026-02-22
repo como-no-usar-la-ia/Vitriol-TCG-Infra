@@ -21,13 +21,22 @@ groups:
           description: "Service {{ $labels.job }} has error rate above 5% (current: {{ $value | humanizePercentage }})"
 
       - alert: HighLatency
-        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 1
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job!="ocr"}[5m])) > 1
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "High latency on {{ $labels.job }}"
           description: "Service {{ $labels.job }} p95 latency is above 1s (current: {{ $value }}s)"
+
+      - alert: OCRHighLatency
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job="ocr"}[5m])) > 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Abnormal latency on OCR service"
+          description: "OCR service p95 latency is above 15s (current: {{ $value }}s) — image processing normally takes 3-8s"
 
   - name: worker_alerts
     interval: 30s
