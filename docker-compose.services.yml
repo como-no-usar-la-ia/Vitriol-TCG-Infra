@@ -387,6 +387,7 @@ services:
       VECTOR_INDEX_BATCH_SIZE: ${VECTOR_INDEX_BATCH_SIZE:-100}
       VECTOR_GLM_API_KEY: ${VECTOR_GLM_API_KEY:-}
       HF_HOME: /app/.cache/huggingface
+      HF_HUB_OFFLINE: "1"
       # Observability - Tempo distributed tracing
       TEMPO_ENDPOINT: http://tempo:4317
     depends_on:
