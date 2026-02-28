@@ -21,7 +21,7 @@ groups:
           description: "Service {{ $labels.job }} has error rate above 5% (current: {{ $value | humanizePercentage }})"
 
       - alert: HighLatency
-        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job!="ocr"}[5m])) > 1
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job!="ocr",endpoint!="/api/v1/ocr/extract"}[5m])) > 1
         for: 5m
         labels:
           severity: warning
