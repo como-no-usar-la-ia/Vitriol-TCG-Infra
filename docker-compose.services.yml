@@ -440,8 +440,13 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-development}
       # Observability - Tempo distributed tracing
       TEMPO_ENDPOINT: http://tempo:4317
+      # Redis cache for bans
+      RULES_REDIS_URL: redis://:__REDACTADO_REDIS_PASSWORD__@redis:6379/4
+      RULES_CACHE_ENABLED: "true"
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
