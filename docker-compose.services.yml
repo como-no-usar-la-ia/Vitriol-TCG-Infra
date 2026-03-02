@@ -68,6 +68,7 @@ services:
       BFF_SEARCH_SERVICE_URL: http://search:8004
       BFF_OCR_SERVICE_URL: http://ocr:8005
       BFF_VECTOR_SERVICE_URL: http://vector:8006
+      BFF_RULES_SERVICE_URL: http://rules:8007
     depends_on:
       postgres:
         condition: service_healthy
@@ -198,6 +199,8 @@ services:
       LIBRARY_RATE_LIMIT_BURST_ALLOWANCE: 10
       # Observability - Tempo distributed tracing
       TEMPO_ENDPOINT: http://tempo:4317
+      # Rules Service URL (for deck validation)
+      LIBRARY_RULES_SERVICE_URL: http://rules:8007
     depends_on:
       postgres:
         condition: service_healthy
@@ -413,6 +416,44 @@ services:
       - mtcg-network
 
   # ===========================================
+  # Rules Engine Service
+  # ===========================================
+  rules:
+
+    build:
+      context: ..
+      dockerfile: microservices/rules/Dockerfile
+    container_name: mtcg-rules
+    ports:
+      - "8007:8007"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ../microservices/rules/src/rules_service:/app/rules_service
+      - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+      - ../packages/events/src/mtcg_events:/app/mtcg_events
+      - ../packages/mtcg-common-tests/src/mtcg_common_tests:/app/mtcg_common_tests
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      RULES_API_PORT: 8007
+      RULES_LOG_LEVEL: INFO
+      RULES_LOG_FORMAT: json
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      # Observability - Tempo distributed tracing
+      TEMPO_ENDPOINT: http://tempo:4317
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8007/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - mtcg-network
+
+  # ===========================================
   # Nginx - Reverse Proxy
   # ===========================================
   nginx:
@@ -438,6 +479,8 @@ services:
       ingest:
         condition: service_healthy
       ocr:
+        condition: service_healthy
+      rules:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://bff:8000/health"]
