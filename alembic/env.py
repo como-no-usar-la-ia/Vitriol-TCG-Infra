@@ -28,7 +28,7 @@ from sqlalchemy.schema import MetaData
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Add all microservice src directories
-MICROSERVICES = ["catalog", "library", "ingest", "bff", "vector", "search"]
+MICROSERVICES = ["catalog", "library", "ingest", "bff", "vector", "search", "rules"]
 for svc in MICROSERVICES:
     src_path = os.path.join(PROJECT_ROOT, "microservices", svc, "src")
     sys.path.insert(0, src_path)
@@ -115,6 +115,14 @@ try:
     try:
         from search_service.db.models import Base as SearchBase
         for table in SearchBase.metadata.tables.values():
+            table.tometadata(combined_metadata)
+    except ImportError:
+        pass
+
+    # Rules models
+    try:
+        from rules_service.database import Base as RulesBase
+        for table in RulesBase.metadata.tables.values():
             table.tometadata(combined_metadata)
     except ImportError:
         pass

@@ -289,7 +289,7 @@ test: ## Run all tests across all microservices (requires make dev running)
 	@echo "Running all tests..."
 	@bash -c 'set -a; . .env.test; set +a; \
 	failed=0; \
-	for svc in ingest catalog library search bff ocr vector; do \
+	for svc in ingest catalog library search bff ocr vector rules; do \
 		echo ""; \
 		echo "━━━ $$svc ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"; \
 		cd ../microservices/$$svc \
@@ -309,7 +309,7 @@ test: ## Run all tests across all microservices (requires make dev running)
 test-unit: ## Run only unit tests (no integration, no infra required)
 	@echo "Running unit tests only..."
 	@bash -c 'set -a; . .env.test; set +a; \
-	for svc in ingest catalog library search bff ocr vector; do \
+	for svc in ingest catalog library search bff ocr vector rules; do \
 		echo ""; \
 		echo "--- $$svc (unit) ---"; \
 		cd ../microservices/$$svc \
