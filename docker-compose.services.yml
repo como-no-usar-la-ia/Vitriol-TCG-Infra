@@ -441,7 +441,7 @@ services:
       # Observability - Tempo distributed tracing
       TEMPO_ENDPOINT: http://tempo:4317
       # Redis cache for bans
-      RULES_REDIS_URL: redis://:__REDACTADO_REDIS_PASSWORD__@redis:6379/4
+      RULES_REDIS_URL: redis://:${REDIS_PASSWORD:-__REDACTADO_REDIS_PASSWORD__}@redis:6379/4
       RULES_CACHE_ENABLED: "true"
     depends_on:
       postgres:

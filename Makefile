@@ -114,13 +114,16 @@ demo: ## Start demo stack (services + workers, no observability) + warmup
 		up -d
 	@echo ""
 	@echo "⏳ Waiting for services to be ready..."
-	@sleep 8
-	@echo "⏳ Warming up semantic search model (this takes ~30s on first run)..."
-	@curl -sf -X POST http://localhost:8006/vector/search \
-		-H 'Content-Type: application/json' \
-		-d '{"query":"warmup","limit":1}' > /dev/null 2>&1 && \
-		echo "✅ Semantic search model loaded!" || \
-		echo "⚠️  Vector service not ready yet — model will load on first search"
+	@sleep 15
+	@echo "⏳ Warming up semantic search model (puede tardar hasta 2 min en primer arranque)..."
+	@for i in $$(seq 1 24); do \
+		curl -sf -X POST http://localhost:8006/vector/search \
+			-H 'Content-Type: application/json' \
+			-d '{"query":"warmup","limit":1}' > /dev/null 2>&1 && \
+			echo "✅ Semantic search model loaded! (intento $$i)" && break; \
+		echo "   ⏳ Vector model cargando... ($$i/24, $$(( i * 5 ))s)"; \
+		sleep 5; \
+	done || echo "⚠️  Vector service no respondió en 2 min — verificar con: make logs-svc SVC=vector"
 	@echo ""
 	@echo "✅ Demo stack running!"
 	@echo ""
@@ -203,11 +206,19 @@ ps: ## Show running containers
 		-f docker-compose.observability.yml \
 		ps --format "table {{.Name}}\t{{.Status}}\t{{.Ports}}"
 
-health: ## Check health of all services
+health: ## Check health of all services (including workers)
 	@echo "Checking service health..."
-	@docker compose -f docker-compose.yml -f docker-compose.services.yml ps --format json | \
-		jq -r '.[] | "\(.Name): \(.Health)"' 2>/dev/null || \
-		docker compose -f docker-compose.yml -f docker-compose.services.yml ps
+	@docker compose \
+		-f docker-compose.yml \
+		-f docker-compose.services.yml \
+		-f docker-compose.workers.yml \
+		ps --format json | \
+		jq -r '.[] | "\(.Name): \(.Health // .Status)"' 2>/dev/null || \
+		docker compose \
+		-f docker-compose.yml \
+		-f docker-compose.services.yml \
+		-f docker-compose.workers.yml \
+		ps
 
 validate: ## Validate docker-compose configuration
 	@echo "Validating configuration..."

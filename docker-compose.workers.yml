@@ -159,5 +159,13 @@ services:
       VECTOR_EMBEDDING_PROVIDER: bge-m3
       VECTOR_LOG_LEVEL: INFO
       VECTOR_LOG_FORMAT: json
+      HF_HUB_OFFLINE: "1"
+      HF_HOME: /app/.cache/huggingface
     volumes:
       - vector-hf-cache:/app/.cache/huggingface
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+        reservations:
+          memory: 2g
