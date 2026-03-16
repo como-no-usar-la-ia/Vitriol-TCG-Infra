@@ -201,6 +201,8 @@ services:
       TEMPO_ENDPOINT: http://tempo:4317
       # Rules Service URL (for deck validation)
       LIBRARY_RULES_SERVICE_URL: http://rules:8007
+      # Vector Service URL (for semantic suggestions)
+      LIBRARY_VECTOR_SERVICE_URL: http://vector:8006
     depends_on:
       postgres:
         condition: service_healthy
