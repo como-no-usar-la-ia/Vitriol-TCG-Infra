@@ -1,6 +1,6 @@
 """add hnsw index to catalog_embedding
 
-Revision ID: a1b2c3d4e5f6
+Revision ID: a9b8c7d6e5f4
 Revises: f5a6b7c8d9e0
 Create Date: 2026-03-17 18:00:00.000000
 
@@ -9,7 +9,7 @@ Create Date: 2026-03-17 18:00:00.000000
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision = "a1b2c3d4e5f6"
+revision = "a9b8c7d6e5f4"
 down_revision = "f5a6b7c8d9e0"
 branch_labels = None
 depends_on = None
