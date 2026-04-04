@@ -28,7 +28,7 @@ from sqlalchemy.schema import MetaData
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Add all microservice src directories
-MICROSERVICES = ["catalog", "library", "ingest", "bff", "vector", "search", "rules"]
+MICROSERVICES = ["catalog", "library", "ingest", "bff", "vector", "search", "rules", "auth"]
 for svc in MICROSERVICES:
     src_path = os.path.join(PROJECT_ROOT, "microservices", svc, "src")
     sys.path.insert(0, src_path)
@@ -98,7 +98,7 @@ try:
     for table in IngestBase.metadata.tables.values():
         table.tometadata(combined_metadata)
 
-    # BFF models (AuthUser, AuthRefreshToken, AuthAuditLog)
+    # BFF models (AuditLog)
     from bff_service.db.models import Base as BFFBase
     for table in BFFBase.metadata.tables.values():
         table.tometadata(combined_metadata)
@@ -123,6 +123,14 @@ try:
     try:
         from rules_service.database import Base as RulesBase
         for table in RulesBase.metadata.tables.values():
+            table.tometadata(combined_metadata)
+    except ImportError:
+        pass
+
+    # Auth models (AuthRefreshToken, AuthOneTimeToken, AuthAuditLog)
+    try:
+        from auth_service.db.models import Base as AuthBase
+        for table in AuthBase.metadata.tables.values():
             table.tometadata(combined_metadata)
     except ImportError:
         pass

@@ -45,11 +45,6 @@ services:
       BFF_DEFAULT_TENANT_ID: default
       BFF_RATE_LIMIT_PER_TENANT: 60
       BFF_RATE_LIMIT_BURST_ALLOWANCE: 10
-      # Auth rate limiting (use .env values)
-      BFF_AUTH_RATE_LIMIT_MAX_PER_IP: ${BFF_AUTH_RATE_LIMIT_MAX_PER_IP:-100}
-      BFF_AUTH_RATE_LIMIT_MAX_PER_EMAIL: ${BFF_AUTH_RATE_LIMIT_MAX_PER_EMAIL:-20}
-      BFF_AUTH_RATE_LIMIT_WINDOW_SECONDS: ${BFF_AUTH_RATE_LIMIT_WINDOW_SECONDS:-300}
-      BFF_AUTH_RATE_LIMIT_LOCKOUT_SECONDS: ${BFF_AUTH_RATE_LIMIT_LOCKOUT_SECONDS:-60}
       BFF_API_TIMEOUT_SECONDS: 30
       BFF_MAX_BATCH_SIZE: 100
       BFF_STREAM_TIMEOUT_SECONDS: 300
@@ -69,6 +64,7 @@ services:
       BFF_OCR_SERVICE_URL: http://ocr:8005
       BFF_VECTOR_SERVICE_URL: http://vector:8006
       BFF_RULES_SERVICE_URL: http://rules:8007
+      BFF_AUTH_SERVICE_URL: http://auth:8008
     depends_on:
       postgres:
         condition: service_healthy
@@ -463,6 +459,57 @@ services:
       - mtcg-network
 
   # ===========================================
+  # Auth Service
+  # ===========================================
+  auth:
+
+    build:
+      context: ..
+      dockerfile: microservices/auth/Dockerfile
+    container_name: mtcg-auth
+    ports:
+      - "8008:8008"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ../microservices/auth/src/auth_service:/app/auth_service
+      - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      AUTH_API_PORT: 8008
+      AUTH_LOG_LEVEL: INFO
+      AUTH_LOG_FORMAT: json
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      # JWT — comparte la misma secret key que el BFF para validación local
+      AUTH_JWT_SECRET_KEY: "${BFF_JWT_SECRET_KEY:-__REDACTADO_BFF_JWT_SECRET_KEY__}"
+      AUTH_JWT_ALGORITHM: HS256
+      AUTH_JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 60
+      AUTH_JWT_REFRESH_TOKEN_EXPIRE_DAYS: 30
+      # Auth rate limiting (in-memory, sin Redis)
+      AUTH_RATE_LIMIT_MAX_PER_IP: ${AUTH_RATE_LIMIT_MAX_PER_IP:-10}
+      AUTH_RATE_LIMIT_MAX_PER_EMAIL: ${AUTH_RATE_LIMIT_MAX_PER_EMAIL:-5}
+      AUTH_RATE_LIMIT_WINDOW_SECONDS: ${AUTH_RATE_LIMIT_WINDOW_SECONDS:-900}
+      AUTH_RATE_LIMIT_LOCKOUT_SECONDS: ${AUTH_RATE_LIMIT_LOCKOUT_SECONDS:-3600}
+      # Email (Mailpit en dev)
+      AUTH_EMAIL_PROVIDER: ${AUTH_EMAIL_PROVIDER:-smtp}
+      AUTH_EMAIL_FROM: ${AUTH_EMAIL_FROM:-correo-redactado@example.invalid}
+      AUTH_EMAIL_SMTP_HOST: ${AUTH_EMAIL_SMTP_HOST:-mailpit}
+      AUTH_EMAIL_SMTP_PORT: ${AUTH_EMAIL_SMTP_PORT:-1025}
+      AUTH_FRONTEND_BASE_URL: ${AUTH_FRONTEND_BASE_URL:-http://localhost:3000}
+    command: ["python", "-m", "auth_service.main", "serve", "--reload"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8008/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - mtcg-network
+
+  # ===========================================
   # Nginx - Reverse Proxy
   # ===========================================
   nginx:
@@ -491,6 +538,8 @@ services:
       ocr:
         condition: service_healthy
       rules:
+        condition: service_healthy
+      auth:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://bff:8000/health"]
