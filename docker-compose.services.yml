@@ -338,8 +338,10 @@ services:
       - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
     environment:
       OCR_API_PORT: 8005
-      OCR_LOG_LEVEL: INFO
-      OCR_LOG_FORMAT: json
+      OCR_LOG_LEVEL: DEBUG
+      OCR_LOG_FORMAT: text
+      OCR_SAVE_DEBUG_IMAGES: "true"
+      OCR_DEBUG_IMAGES_DIR: /tmp/ocr_debug
       ENVIRONMENT: ${ENVIRONMENT:-development}
       OCR_MAX_IMAGE_SIZE_MB: 10
       OCR_MAX_IMAGE_WIDTH: 2048
