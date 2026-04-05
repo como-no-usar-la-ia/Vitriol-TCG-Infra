@@ -558,4 +558,3 @@ volumes:
 
 networks:
   mtcg-network:
-    external: true

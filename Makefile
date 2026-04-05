@@ -300,7 +300,7 @@ test: ## Run all tests across all microservices (requires make dev running)
 	@echo "Running all tests..."
 	@bash -c 'set -a; . .env.test; set +a; \
 	failed=0; \
-	for svc in ingest catalog library search bff ocr vector rules; do \
+	for svc in ingest catalog library search bff ocr vector rules auth; do \
 		echo ""; \
 		echo "━━━ $$svc ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"; \
 		cd ../microservices/$$svc \
@@ -320,7 +320,7 @@ test: ## Run all tests across all microservices (requires make dev running)
 test-unit: ## Run only unit tests (no integration, no infra required)
 	@echo "Running unit tests only..."
 	@bash -c 'set -a; . .env.test; set +a; \
-	for svc in ingest catalog library search bff ocr vector rules; do \
+	for svc in ingest catalog library search bff ocr vector rules auth; do \
 		echo ""; \
 		echo "--- $$svc (unit) ---"; \
 		cd ../microservices/$$svc \
@@ -456,3 +456,28 @@ alembic-revision: ## Create new migration from model changes. Usage: make alembi
 	@echo "Creating migration: $(MSG)"
 	@bash -c 'set -a; . .env; set +a; \
 	source $(ALEMBIC_VENV) && $(ALEMBIC_CD) DATABASE_URL="postgresql+asyncpg://$${POSTGRES_USER:-mtcg}:$${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@localhost:5432/$${POSTGRES_DB:-mtcg}" alembic revision --autogenerate -m "$(MSG)"'
+
+# --- Alembic via Docker (sin venv local) ---
+
+ALEMBIC_DOCKER_IMAGE = python:3.12-slim
+ALEMBIC_DOCKER_CMD = docker run --rm --network mtcg-network
+
+alembic-docker-upgrade: ## Run alembic upgrade inside a Docker container (no venv needed)
+	@echo "Running alembic upgrade via Docker..."
+	@bash -c 'set -a; . .env; set +a; \
+	$(ALEMBIC_DOCKER_CMD) \
+		-e DATABASE_URL="postgresql+asyncpg://$${POSTGRES_USER:-mtcg}:$${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/$${POSTGRES_DB:-mtcg}" \
+		-v $$(pwd)/alembic:/app/alembic \
+		-v $$(pwd)/../packages/mtcg-common:/app/mtcg-common \
+		-v $$(pwd)/../microservices/catalog/src:/app/catalog-src \
+		-v $$(pwd)/../microservices/library/src:/app/library-src \
+		-v $$(pwd)/../microservices/search/src:/app/search-src \
+		-v $$(pwd)/../microservices/ingest/src:/app/ingest-src \
+		-v $$(pwd)/../microservices/bff/src:/app/bff-src \
+		-v $$(pwd)/../microservices/auth/src:/app/auth-src \
+		-v $$(pwd)/../microservices/rules/src:/app/rules-src \
+		-v $$(pwd)/../microservices/ocr/src:/app/ocr-src \
+		-w /app \
+		$(ALEMBIC_DOCKER_IMAGE) \
+		bash -c "pip install -q sqlalchemy[asyncio] asyncpg alembic && cd alembic && alembic upgrade head"'
+	@echo "✅ Migrations applied via Docker"
