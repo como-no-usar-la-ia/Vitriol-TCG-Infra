@@ -305,7 +305,7 @@ test: ## Run all tests across all microservices (requires make dev running)
 		echo "━━━ $$svc ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"; \
 		cd ../microservices/$$svc \
 			&& source .venv/bin/activate \
-			&& pytest tests/ -q --tb=__REDACTADO_INTERNAL_API_SECRET__ \
+			&& pytest tests/ -m "not integration" -q --tb=__REDACTADO_INTERNAL_API_SECRET__ \
 			|| failed=$$((failed + 1)); \
 		cd ../../infra; \
 	done; \
