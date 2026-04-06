@@ -65,6 +65,8 @@ services:
       BFF_VECTOR_SERVICE_URL: http://vector:8006
       BFF_RULES_SERVICE_URL: http://rules:8007
       BFF_AUTH_SERVICE_URL: http://auth:8008
+      # Shared secret para autenticación inter-servicio
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -123,6 +125,8 @@ services:
       CATALOG_LOG_FORMAT: json
       ENVIRONMENT: ${ENVIRONMENT:-development}
       CATALOG_DEFAULT_TENANT_ID: default
+      # Shared secret para autenticación inter-servicio
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
       CATALOG_SCRYFALL_API_URL: https://api.scryfall.com
       CATALOG_SCRYFALL_BATCH_SIZE: 175
       CATALOG_SCRYFALL_RATE_LIMIT_DELAY: 0.05
@@ -191,6 +195,8 @@ services:
       LIBRARY_LOG_FORMAT: json
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LIBRARY_DEFAULT_TENANT_ID: default
+      # Shared secret para autenticación inter-servicio
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
       LIBRARY_RATE_LIMIT_PER_TENANT: 60
       LIBRARY_RATE_LIMIT_BURST_ALLOWANCE: 10
       # Observability - Tempo distributed tracing
@@ -256,6 +262,8 @@ services:
       INGEST_LOG_FORMAT: json
       ENVIRONMENT: ${ENVIRONMENT:-development}
       INGEST_DEFAULT_TENANT_ID: default
+      # Shared secret para autenticación inter-servicio
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
       INGEST_API_MAX_PAGE_SIZE: 100
       # Observability - Tempo distributed tracing
       TEMPO_ENDPOINT: http://tempo:4317
@@ -299,6 +307,8 @@ services:
       SEARCH_LOG_FORMAT: json
       ENVIRONMENT: ${ENVIRONMENT:-development}
       SEARCH_DEFAULT_TENANT_ID: default
+      # Shared secret para autenticación inter-servicio
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
       SEARCH_API_MAX_PAGE_SIZE: 100
       SEARCH_FUZZY_DISTANCE: 2
       SEARCH_CACHE_TTL_SECONDS: 300
@@ -513,12 +523,14 @@ services:
   # Nginx - Reverse Proxy
   # ===========================================
   nginx:
-    
+
     image: nginx:alpine
     container_name: mtcg-nginx
     ports:
       - "80:80"
       - "443:443"
+      # Puerto 8080 NO se expone al host — solo accesible dentro de la red Docker
+      # Para debug desde host: docker exec mtcg-nginx wget -qO- http://localhost:8080/library/health
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/ssl:/etc/nginx/ssl:ro
