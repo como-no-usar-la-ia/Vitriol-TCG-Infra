@@ -1,0 +1,4 @@
+include:
+  - project: '$CI_PROJECT_NAMESPACE/ci-templates'
+    file: '/templates/infra.yml'
+    ref: master
