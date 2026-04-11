@@ -1,0 +1,108 @@
+# ============================================================================
+# docker-compose.deploy.yml — Overlay para despliegue desde Container Registry
+# ============================================================================
+# Uso (VM2):
+#   # Prod:
+#   docker compose -f docker-compose.yml -f docker-compose.deploy.yml \
+#     --env-file .env.prod up -d
+#
+#   # Dev (mismo host, puertos +10000):
+#   COMPOSE_PROJECT_NAME=mtcg-dev \
+#   docker compose -f docker-compose.yml -f docker-compose.deploy.yml \
+#     --env-file .env.dev up -d
+#
+# Variables requeridas en .env.prod / .env.dev:
+#   REGISTRY          - URL del registry (ej: 192.0.2.16:5005)
+#   BFF_IMAGE         - Tag completo (ej: 192.0.2.16:5005/vitriol-tcg/bff:__REDACTADO_TOKEN__)
+#   AUTH_IMAGE, CATALOG_IMAGE, ...  (mismo patrón por servicio)
+#   BFF_PORT          - Puerto host para BFF (8000 en prod, 18000 en dev)
+#   ... (un _PORT por servicio)
+# ============================================================================
+
+services:
+
+  # ── BFF ──────────────────────────────────────────────────────────────────
+  bff:
+    image: ${BFF_IMAGE:-${REGISTRY}/vitriol-tcg/bff:latest}
+    build: !reset null
+    volumes: []
+    command: ["python", "-m", "bff_service.cli", "serve"]
+    ports:
+      - "${BFF_PORT:-8000}:8000"
+
+  # ── Catalog ───────────────────────────────────────────────────────────────
+  catalog:
+    image: ${CATALOG_IMAGE:-${REGISTRY}/vitriol-tcg/catalog:latest}
+    build: !reset null
+    volumes: []
+    command: ["python", "-m", "catalog_service.main", "serve"]
+    ports:
+      - "${CATALOG_PORT:-8001}:8001"
+
+  # ── Library ───────────────────────────────────────────────────────────────
+  library:
+    image: ${LIBRARY_IMAGE:-${REGISTRY}/vitriol-tcg/library:latest}
+    build: !reset null
+    volumes: []
+    command: ["python", "-m", "library_service.main", "serve"]
+    ports:
+      - "${LIBRARY_PORT:-8002}:8002"
+
+  # ── Ingest ────────────────────────────────────────────────────────────────
+  ingest:
+    image: ${INGEST_IMAGE:-${REGISTRY}/vitriol-tcg/ingest:latest}
+    build: !reset null
+    volumes: []
+    command: ["python", "-m", "ingest_service.main", "serve"]
+    ports:
+      - "${INGEST_PORT:-8003}:8003"
+
+  # ── Search ────────────────────────────────────────────────────────────────
+  search:
+    image: ${SEARCH_IMAGE:-${REGISTRY}/vitriol-tcg/search:latest}
+    build: !reset null
+    volumes: []
+    command: ["python", "-m", "search_service.main", "serve"]
+    ports:
+      - "${SEARCH_PORT:-8004}:8004"
+
+  # ── OCR ───────────────────────────────────────────────────────────────────
+  ocr:
+    image: ${OCR_IMAGE:-${REGISTRY}/vitriol-tcg/ocr:latest}
+    build: !reset null
+    volumes: []
+    command: ["python", "-m", "ocr_service.main", "serve"]
+    ports:
+      - "${OCR_PORT:-8005}:8005"
+
+  # ── Vector ────────────────────────────────────────────────────────────────
+  vector:
+    image: ${VECTOR_IMAGE:-${REGISTRY}/vitriol-tcg/vector:latest}
+    build: !reset null
+    volumes:
+      # Cache del modelo HuggingFace — persiste entre deployments
+      - vector-hf-cache:/app/.cache/huggingface
+    command: ["python", "-m", "vector_service.main", "serve"]
+    ports:
+      - "${VECTOR_PORT:-8006}:8006"
+
+  # ── Rules ─────────────────────────────────────────────────────────────────
+  rules:
+    image: ${RULES_IMAGE:-${REGISTRY}/vitriol-tcg/rules:latest}
+    build: !reset null
+    volumes: []
+    command: ["python", "-m", "rules_service.main", "serve"]
+    ports:
+      - "${RULES_PORT:-8007}:8007"
+
+  # ── Auth ──────────────────────────────────────────────────────────────────
+  auth:
+    image: ${AUTH_IMAGE:-${REGISTRY}/vitriol-tcg/auth:latest}
+    build: !reset null
+    volumes: []
+    command: ["python", "-m", "auth_service.main", "serve"]
+    ports:
+      - "${AUTH_PORT:-8008}:8008"
+
+volumes:
+  vector-hf-cache:
