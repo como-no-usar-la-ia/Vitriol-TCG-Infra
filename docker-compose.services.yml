@@ -16,6 +16,9 @@ services:
     build:
       context: ..
       dockerfile: microservices/bff/Dockerfile
+      args:
+        SVC: microservices/bff
+        PKGS: packages
     container_name: mtcg-bff
     ports:
       - "8000:8000"
@@ -92,6 +95,9 @@ services:
     build:
       context: ..
       dockerfile: microservices/catalog/Dockerfile
+      args:
+        SVC: microservices/catalog
+        PKGS: packages
     container_name: mtcg-catalog
     ports:
       - "8001:8001"
@@ -157,6 +163,9 @@ services:
     build:
       context: ..
       dockerfile: microservices/library/Dockerfile
+      args:
+        SVC: microservices/library
+        PKGS: packages
     container_name: mtcg-library
     ports:
       - "8002:8002"
@@ -228,6 +237,9 @@ services:
     build:
       context: ..
       dockerfile: microservices/ingest/Dockerfile
+      args:
+        SVC: microservices/ingest
+        PKGS: packages
     container_name: mtcg-ingest
     ports:
       - "8003:8003"
@@ -290,6 +302,9 @@ services:
     build:
       context: ..
       dockerfile: microservices/search/Dockerfile
+      args:
+        SVC: microservices/search
+        PKGS: packages
     container_name: mtcg-search
     ports:
       - "8004:8004"
@@ -335,6 +350,8 @@ services:
     build:
       context: ..
       dockerfile: microservices/ocr/Dockerfile
+      args:
+        SVC: microservices/ocr
     container_name: mtcg-ocr
     ports:
       - "8005:8005"
@@ -373,6 +390,9 @@ services:
     build:
       context: ..
       dockerfile: microservices/vector/Dockerfile
+      args:
+        SVC: microservices/vector
+        PKGS: packages
     container_name: mtcg-vector
     ports:
       - "8006:8006"
@@ -433,6 +453,9 @@ services:
     build:
       context: ..
       dockerfile: microservices/rules/Dockerfile
+      args:
+        SVC: microservices/rules
+        PKGS: packages
     container_name: mtcg-rules
     ports:
       - "8007:8007"
@@ -476,6 +499,9 @@ services:
     build:
       context: ..
       dockerfile: microservices/auth/Dockerfile
+      args:
+        SVC: microservices/auth
+        PKGS: packages
     container_name: mtcg-auth
     ports:
       - "8008:8008"
