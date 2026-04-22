@@ -3,6 +3,9 @@ data/
 
 .venv/
 
+# Certificados SSL (contienen claves privadas)
+nginx/ssl/
+
 # Environment files with secrets
 .env
 .env.local
