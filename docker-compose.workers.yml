@@ -139,6 +139,23 @@ services:
       LIBRARY_LOG_FORMAT: json
 
   # ===========================================
+  # Social Outbox Relay
+  # ===========================================
+  social-outbox-relay:
+    <<: *worker-common
+
+    build:
+      context: ..
+      dockerfile: microservices/social/Dockerfile
+    container_name: mtcg-social-outbox
+    command: ["python", "-m", "social_service.main", "outbox-relay"]
+    environment:
+      <<: *db-nats-env
+      SOCIAL_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      NATS_CLIENT_ID: social-service-outbox
+      SOCIAL_LOG_LEVEL: INFO
+
+  # ===========================================
   # Vector Indexer Consumer
   # ===========================================
   vector-consumer:
