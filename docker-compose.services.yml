@@ -26,6 +26,7 @@ services:
       # Mount source code for hot-reload in development
       - ../microservices/bff/src/bff_service:/app/bff_service
       - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+      - ../packages/mtcg-common-security/src/mtcg_common_security:/app/mtcg_common_security
       - ../packages/events/src/mtcg_events:/app/mtcg_events
       - ../packages/mtcg-nats-common/src/mtcg_nats_common:/app/mtcg_nats_common
       - ../packages/mtcg-common-tests/src/mtcg_common_tests:/app/mtcg_common_tests
@@ -510,6 +511,9 @@ services:
       # Mount source code for hot-reload in development
       - ../microservices/auth/src/auth_service:/app/auth_service
       - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+      - ../packages/mtcg-common-security/src/mtcg_common_security:/app/mtcg_common_security
+      - ../packages/events/src/mtcg_events:/app/mtcg_events
+      - ../packages/mtcg-nats-common/src/mtcg_nats_common:/app/mtcg_nats_common
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
       AUTH_API_PORT: 8008
@@ -564,6 +568,9 @@ services:
       # Mount source code for hot-reload in development
       - ../microservices/social/src/social_service:/app/social_service
       - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+      - ../packages/mtcg-common-security/src/mtcg_common_security:/app/mtcg_common_security
+      - ../packages/events/src/mtcg_events:/app/mtcg_events
+      - ../packages/mtcg-nats-common/src/mtcg_nats_common:/app/mtcg_nats_common
     command: ["python", "-m", "social_service.main", "serve", "--reload"]
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
