@@ -156,6 +156,40 @@ services:
       SOCIAL_LOG_LEVEL: INFO
 
   # ===========================================
+  # Social User-Profile Consumer
+  # ===========================================
+  social-user-profile-consumer:
+    <<: *worker-common
+
+    build:
+      context: ..
+      dockerfile: microservices/social/Dockerfile
+    container_name: mtcg-social-user-profile-consumer
+    command: ["python", "-m", "social_service.main", "user-profile-consumer"]
+    environment:
+      <<: *db-nats-env
+      SOCIAL_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      NATS_CLIENT_ID: social-user-profile-consumer
+      SOCIAL_LOG_LEVEL: INFO
+
+  # ===========================================
+  # Auth Outbox Relay
+  # ===========================================
+  auth-outbox-relay:
+    <<: *worker-common
+
+    build:
+      context: ..
+      dockerfile: microservices/auth/Dockerfile
+    container_name: mtcg-auth-outbox
+    command: ["python", "-m", "auth_service.main", "outbox-relay"]
+    environment:
+      <<: *db-nats-env
+      AUTH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      NATS_CLIENT_ID: auth-service-outbox
+      AUTH_LOG_LEVEL: INFO
+
+  # ===========================================
   # Vector Indexer Consumer
   # ===========================================
   vector-consumer:
