@@ -68,6 +68,7 @@ services:
       BFF_VECTOR_SERVICE_URL: http://vector:8006
       BFF_RULES_SERVICE_URL: http://rules:8007
       BFF_AUTH_SERVICE_URL: http://auth:8008
+      BFF_SOCIAL_SERVICE_URL: http://social:8009
       # Shared secret para autenticación inter-servicio
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
     depends_on:
@@ -546,6 +547,52 @@ services:
       - mtcg-network
 
   # ===========================================
+  # Social Service
+  # ===========================================
+  social:
+
+    build:
+      context: ..
+      dockerfile: microservices/social/Dockerfile
+      args:
+        SVC: microservices/social
+        PKGS: packages
+    container_name: mtcg-social
+    ports:
+      - "8009:8009"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ../microservices/social/src/social_service:/app/social_service
+      - ../packages/mtcg-common/src/mtcg_common:/app/mtcg_common
+    command: ["python", "-m", "social_service.main", "serve", "--reload"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      SOCIAL_API_PORT: 8009
+      SOCIAL_LOG_LEVEL: INFO
+      SOCIAL_LOG_FORMAT: json
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      # JWT — comparte la misma secret key que el BFF/Auth para validación local
+      SOCIAL_JWT_SECRET_KEY: "${BFF_JWT_SECRET_KEY:-__REDACTADO_BFF_JWT_SECRET_KEY__}"
+      SOCIAL_JWT_ALGORITHM: HS256
+      SOCIAL_JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 60
+      # Shared secret para autenticación inter-servicio
+      INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:-}
+      # Observability - Tempo distributed tracing
+      TEMPO_ENDPOINT: http://tempo:4317
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8009/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - mtcg-network
+
+  # ===========================================
   # Nginx - Reverse Proxy
   # ===========================================
   nginx:
@@ -578,6 +625,8 @@ services:
       rules:
         condition: service_healthy
       auth:
+        condition: service_healthy
+      social:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://bff:8000/health"]
