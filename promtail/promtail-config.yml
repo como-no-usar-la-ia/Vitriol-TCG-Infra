@@ -4,7 +4,9 @@ server:
   grpc_listen_port: 0
 
 positions:
-  filename: /tmp/positions.yaml
+  # Volumen persistente (docker-compose.observability.yml): si vive en /tmp,
+  # al recrear el contenedor se re-ingieren logs duplicados.
+  filename: /positions/positions.yaml
 
 clients:
   - url: http://loki:3100/loki/api/v1/push
@@ -38,37 +40,24 @@ scrape_configs:
         target_label: cluster
 
     pipeline_stages:
-      # Parse JSON logs from our services
+      # structlog (mtcg_common/logging.py) emite JSON con claves timestamp/level/
+      # event; extraemos solo lo que la pipeline usa: la línea original queda
+      # completa en Loki (request_id, tenant_id, etc. viajan en ella).
       - json:
           expressions:
             timestamp: timestamp
             level: level
-            service: service
-            tenant_id: tenant_id
-            user_id: user_id
-            request_id: request_id
-            correlation_id: correlation_id
-            message: message
-            context: context
-            error: error
-            exception: exception
 
       # Set timestamp from log if available
       - timestamp:
           source: timestamp
           format: RFC3339
 
-      # Set labels from parsed fields
+      # Baja cardinalidad (VIT-44 H1): request_id/user_id/tenant_id NUNCA como
+      # labels (una stream por request); quedan solo en la línea. `service` lo
+      # pone el relabel de compose: structlog reporta "<svc>-service" y lo pisaría.
       - labels:
           level:
-          service:
-          tenant_id:
-          user_id:
-          request_id:
-
-      # Create structured output
-      - output:
-          source: output
 
   # System logs from journal
   - job_name: journal

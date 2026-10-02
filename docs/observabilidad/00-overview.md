@@ -53,7 +53,7 @@ El stack de observabilidad de MTCG proporciona visibilidad completa del sistema 
 
 | Componente | Puerto | Propósito | Documentación |
 |------------|--------|-----------|---------------|
-| **Loki** | 3100 | Agregación de logs | [04-loki.md](./04-loki.md) |
+| **Loki** | 3110 | Agregación de logs | [04-loki.md](./04-loki.md) |
 | **Promtail** | - | Shipper de logs | Incluido en 04-loki.md |
 | **Tempo** | 3200/4317 | Distributed tracing | [05-tempo.md](./05-tempo.md) |
 
@@ -109,7 +109,7 @@ docker ps
 # Health checks
 curl http://localhost:9090/-/healthy   # Prometheus
 curl http://localhost:9093/-/healthy   # Alertmanager
-curl http://localhost:3100/ready       # Loki
+curl http://localhost:3110/ready       # Loki
 curl http://localhost:3200/ready       # Tempo
 curl http://localhost:3000/api/health  # Grafana
 ```
@@ -175,7 +175,7 @@ curl http://localhost:3000/api/health  # Grafana
 │                                                                        │
 │  ┌─────────┐    stdout     ┌───────────┐    push     ┌──────────┐     │
 │  │Container│ ────────────▶ │ Promtail  │ ──────────▶ │   Loki   │     │
-│  │  logs   │               │  (agent)  │             │  :3100   │     │
+│  │  logs   │               │  (agent)  │             │  :3110   │     │
 │  └─────────┘               └───────────┘             └────┬─────┘     │
 │                                                          │            │
 │                                                    query │            │
@@ -235,7 +235,7 @@ docker volume rm infra_tempo-data
 
 ```bash
 # Verificar puertos en uso
-netstat -tlnp | grep -E '9090|9093|3000|3100|3200|4040'
+netstat -tlnp | grep -E '9090|9093|3000|3110|3200|4040'
 
 # Verificar logs de error
 docker compose logs --tail 50
