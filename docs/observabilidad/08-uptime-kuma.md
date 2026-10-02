@@ -86,7 +86,7 @@ Timeout: 48 seconds
 | Prometheus | 9090 | `/-/healthy` | Infra |
 | Alertmanager | 9093 | `/-/healthy` | Infra |
 | Grafana | 3000 | `/api/health` | Infra |
-| Loki | 3100 | `/ready` | Infra |
+| Loki | 3110 | `/ready` | Infra |
 | Tempo | 3200 | `/ready` | Infra |
 | Pyroscope | 4040 | `/health` | Infra |
 | NATS | 4222 | TCP check | Infra |

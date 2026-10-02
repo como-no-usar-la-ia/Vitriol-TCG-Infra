@@ -83,7 +83,7 @@ services:
     image: grafana/loki:2.9.10
     container_name: mtcg-loki
     ports:
-      - "3100:3100"
+      - "3110:3100"   # VIT-44 issue 0: externo 3110 (3100 es de Paperclip); interno 3100 intacto (promtail/datasources usan loki:3100)
       - "9096:9096"
     volumes:
       - ./loki/loki-config.yml:/etc/loki/local-config.yml:ro
@@ -103,13 +103,16 @@ services:
   # ===========================================
   promtail:
     
-    image: grafana/promtail:2.9.10
+    # VIT-45 F2: 2.9.10 habla Docker API 1.42 y el Engine del host exige >=1.44
+    # (docker_sd no puede listar contenedores). 3.x negocia API moderna.
+    image: grafana/promtail:3.4.1
     container_name: mtcg-promtail
     volumes:
       - ./promtail/promtail-config.yml:/etc/promtail/config.yml:ro
       - /var/log:/var/log:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - promtail-positions:/positions   # VIT-45 F5b: positions no efímeras
     command: -config.file=/etc/promtail/config.yml
     restart: unless-stopped
     depends_on:
@@ -298,6 +301,7 @@ volumes:
   prometheus-data:
   grafana-data:
   loki-data:
+  promtail-positions:
   tempo-data:
   alertmanager-data:
   pyroscope-data:

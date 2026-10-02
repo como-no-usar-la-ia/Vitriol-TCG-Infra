@@ -57,9 +57,9 @@ scrape_configs:
 
 ## Acceso
 
-- **API**: http://localhost:3100
-- **Push API**: http://localhost:3100/loki/api/v1/push
-- **Query API**: http://localhost:3100/loki/api/v1/query
+- **API**: http://localhost:3110
+- **Push API**: http://localhost:3110/loki/api/v1/push
+- **Query API**: http://localhost:3110/loki/api/v1/query
 - **Container**: `mtcg-loki`
 
 ## Uso
@@ -93,19 +93,19 @@ sum(rate({container="mtcg-bff"} |= "error" [5m]))
 
 ```bash
 # Query instantánea
-curl -G "http://localhost:3100/loki/api/v1/query" \
+curl -G "http://localhost:3110/loki/api/v1/query" \
   --data-urlencode 'query={container="mtcg-bff"}' \
   --data-urlencode 'limit=10'
 
 # Query de rango
-curl -G "http://localhost:3100/loki/api/v1/query_range" \
+curl -G "http://localhost:3110/loki/api/v1/query_range" \
   --data-urlencode 'query={container="mtcg-bff"} |= "error"' \
   --data-urlencode 'start=1708300000000000000' \
   --data-urlencode 'end=1708303600000000000' \
   --data-urlencode 'limit=100'
 
 # Labels disponibles
-curl "http://localhost:3100/loki/api/v1/labels"
+curl "http://localhost:3110/loki/api/v1/labels"
 ```
 
 ### En Grafana
@@ -170,7 +170,7 @@ limits_config:
 # Verificar que Promtail está corriendo
 docker logs mtcg-promtail --tail 50
 
-# Verificar conectividad a Loki
+# Verificar conectividad a Loki (red interna: puerto de contenedor 3100)
 docker exec mtcg-promtail wget -q -O- http://loki:3100/ready
 
 # Verificar que el container tiene logs
@@ -181,10 +181,10 @@ docker logs mtcg-bff --tail 10
 
 ```bash
 # Verificar estado de Loki
-curl http://localhost:3100/ready
+curl http://localhost:3110/ready
 
 # Ver métricas de ingesta
-curl http://localhost:3100/metrics | grep loki_ingester
+curl http://localhost:3110/metrics | grep loki_ingester
 
 # Ver logs de Loki
 docker logs mtcg-loki --tail 50
@@ -194,7 +194,7 @@ docker logs mtcg-loki --tail 50
 
 ```bash
 # Verificar tamaño de datos
-curl http://localhost:3100/loki/api/v1/index/stats
+curl http://localhost:3110/loki/api/v1/index/stats
 
 # Usar límites de tiempo más cortos
 # Reducir limit en queries
