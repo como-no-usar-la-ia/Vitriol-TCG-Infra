@@ -451,20 +451,33 @@ test-integration: test-infra ## Run integration tests (starts isolated NATS firs
 # Backup & Restore
 # ============================================================================
 
-backup: ## Dump mtcg database to backups/ directory
-	@mkdir -p ../backups
-	@filename="../backups/mtcg_$$(date +%Y%m%d_%H%M%S).sql"; \
-	echo "Dumping mtcg database to $$filename..."; \
+# BACKUP_DIR: destino de los dumps (default ../backups, relativo a infra/).
+# En prod (VM .101) usar: make backup BACKUP_DIR=/srv/vitriol/backups
+BACKUP_DIR ?= ../backups
+POSTGRES_USER ?= mtcg
+
+backup: ## Dump mtcg in custom format (-Fc) to $(BACKUP_DIR); fails hard on error
+	@mkdir -p $(BACKUP_DIR)
+	@filename="$(BACKUP_DIR)/mtcg_$$(date +%Y%m%d_%H%M%S).dump"; \
+	echo "Dumping mtcg database to $$filename (formato custom -Fc)..."; \
 	docker exec mtcg-postgres pg_dump \
-		-U $${POSTGRES_USER:-mtcg} \
+		-U $(POSTGRES_USER) \
 		--no-password \
+		-Fc \
 		mtcg > $$filename \
-	&& echo "✅ Backup saved: $$filename" \
 	&& ls -lh $$filename \
-	|| echo "❌ Backup failed"
+	&& echo "✅ Backup saved: $$filename" \
+	|| { echo "❌ Backup failed"; exit 1; }
+
+backup-verify: ## Verify a dump's integrity with pg_restore --list. Usage: make backup-verify DUMP=<file>
+	@if [ -z "$(DUMP)" ]; then echo "Usage: make backup-verify DUMP=<ruta al .dump>"; exit 1; fi; \
+	docker run --rm -v "$$(dirname "$(DUMP)")":/backups pgvector/pgvector:pg16 \
+		pg_restore --list "/backups/$$(basename "$(DUMP)")" > /dev/null \
+	&& echo "✅ Dump íntegro: $(DUMP)" \
+	|| { echo "❌ Dump corrupto o ilegible: $(DUMP)"; exit 1; }
 
 restore: ## Restore database from latest backup in backups/ (DESTRUCTIVE)
-	@latest=$$(ls -t ../backups/mtcg_*.sql 2>/dev/null | head -1); \
+	@latest=$$(ls -t ../backups/mtcg_*.dump ../backups/mtcg_*.sql 2>/dev/null | head -1); \
 	if [ -z "$$latest" ]; then \
 		echo "❌ No backups found in backups/"; exit 1; \
 	fi; \
@@ -472,9 +485,14 @@ restore: ## Restore database from latest backup in backups/ (DESTRUCTIVE)
 	read -p "This will overwrite the mtcg database. Continue? [y/N] " -n 1 -r; \
 	echo; \
 	if [[ $$REPLY =~ ^[Yy]$$ ]]; then \
-		docker exec -i mtcg-postgres psql \
-			-U $${POSTGRES_USER:-mtcg} \
-			-d mtcg < $$latest \
+		if [[ $$latest == *.dump ]]; then \
+			docker run --rm -i -v "$$(dirname $$latest)":/backups \
+				pgvector/pgvector:pg16 \
+				pg_restore -U $(POSTGRES_USER) -d mtcg --no-owner --exit-on-error \
+				"/backups/$$(basename $$latest)"; \
+		else \
+			docker exec -i mtcg-postgres psql -U $(POSTGRES_USER) -d mtcg < $$latest; \
+		fi \
 		&& echo "✅ Restore complete"; \
 	else \
 		echo "Cancelled."; \
@@ -537,7 +555,11 @@ alembic-revision: ## Create new migration from model changes. Usage: make alembi
 # --- Alembic via Docker (sin venv local) ---
 
 ALEMBIC_DOCKER_IMAGE = python:3.12-slim
-ALEMBIC_DOCKER_CMD = docker run --rm --network mtcg-network
+# Red docker del stack. En la VM de prod el project compose es "infra"
+# (labels com.docker.compose.project) → la red real es infra_mtcg-network.
+# Sobreescribir con: make alembic-docker-upgrade ALEMBIC_DOCKER_NETWORK=mtcg-network
+ALEMBIC_DOCKER_NETWORK ?= infra_mtcg-network
+ALEMBIC_DOCKER_CMD = docker run --rm --network $(ALEMBIC_DOCKER_NETWORK)
 
 alembic-docker-upgrade: ## Run alembic upgrade inside a Docker container (no venv needed)
 	@echo "Running alembic upgrade via Docker..."
