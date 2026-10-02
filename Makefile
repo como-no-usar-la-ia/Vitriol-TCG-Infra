@@ -94,7 +94,7 @@ full: ## Start everything (infra + services + workers + observability)
 	@echo "Observability Stack:"
 	@echo "  📊 Grafana:        http://localhost:3000 (admin/admin)"
 	@echo "  📈 Prometheus:     http://localhost:9090"
-	@echo "  📝 Loki:           http://localhost:3100"
+	@echo "  📝 Loki:           http://localhost:3110"
 	@echo "  🔍 Tempo:          http://localhost:3200"
 	@echo "  🚨 Alertmanager:   http://localhost:9093"
 	@echo "  🔥 Pyroscope:      http://localhost:4040"
@@ -140,6 +140,83 @@ demo-down: ## Stop demo stack
 		-f docker-compose.services.yml \
 		-f docker-compose.workers.yml \
 		down
+
+# ============================================================================
+# Túnel Cloudflare (test.vitrioltcg.com → BFF local)
+# Túnel localmente administrado por CLI — setup único: make tunnel-create
+# Usa el binario nativo de cloudflared (descargado a infra/tunnel/bin/).
+# ============================================================================
+
+TUNNEL_DIR := tunnel
+CF_BIN := $(TUNNEL_DIR)/bin/cloudflared
+TUNNEL_NAME := equipo-ejemplo
+# cloudflared escribe SIEMPRE en $HOME/.cloudflared/ (login no acepta flags de
+# ruta). Apuntamos HOME a un subdirectorio propio y limpio (cfhome/).
+CF_HOME := $(CURDIR)/$(TUNNEL_DIR)/cfhome
+CF := HOME=$(CF_HOME) $(CF_BIN)
+
+$(CF_BIN):
+	@mkdir -p $(TUNNEL_DIR)/bin
+	@echo "Descargando cloudflared (~50 MB, una sola vez)..."
+	@curl -fsSL -o $(CF_BIN) https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+	@chmod +x $(CF_BIN)
+
+.PHONY: tunnel-create tunnel-config tunnel-up tunnel-stop tunnel-logs
+
+tunnel-create: $(CF_BIN) ## Setup único: login CF + crear túnel + DNS (requiere abrir link en browser)
+	@mkdir -p $(CF_HOME)
+	@echo "Setup del túnel (una sola vez)..."
+	@echo ""
+	@echo "Paso 1/3: login a Cloudflare (abrir el link que imprime y autorizar)"
+	@$(CF) tunnel login
+	@echo ""
+	@echo "Paso 2/3: creando túnel '$(TUNNEL_NAME)'..."
+	@$(CF) tunnel create --cred-file $(CURDIR)/$(TUNNEL_DIR)/tunnel-creds.json $(TUNNEL_NAME)
+	@echo ""
+	@echo "Paso 3/3: creando DNS test.vitrioltcg.com → túnel..."
+	@$(CF) tunnel route dns --overwrite-dns $(TUNNEL_NAME) test.vitrioltcg.com
+	@echo "Generando config.yml (ingress → nginx:443, como producción)..."
+	@$(MAKE) tunnel-config
+
+tunnel-config: ## Regenerar config.yml del túnel (tras cambiar ingress)
+	@if [ ! -f $(TUNNEL_DIR)/tunnel-creds.json ]; then echo "❌ Falta tunnel/tunnel-creds.json — corre: make tunnel-create"; exit 1; fi
+	@tunnel_id=$$($(CF) tunnel list -o json | python3 -c 'import json,sys; ts=[t for t in json.load(sys.stdin) if t["name"]=="$(TUNNEL_NAME)"]; print(ts[0]["id"])'); \
+	printf 'tunnel: %s\ncredentials-file: /etc/cloudflared/tunnel-creds.json\n\n# El túnel entra por nginx (443), como en producción: nginx reparte\n# /api/v1/auth/* → auth:8008 y el resto de /api/ → bff:8000.\n# noTLSVerify: el cert origin es de vitrioltcg.com, no del hostname interno.\ningress:\n  - hostname: test.vitrioltcg.com\n    service: https://nginx:443\n    originRequest:\n      noTLSVerify: true\n  - service: http_status:404\n' "$$tunnel_id" > $(TUNNEL_DIR)/config.yml
+	@echo "✅ tunnel/config.yml regenerado. Reiniciá el contenedor del túnel: make tunnel-up"
+
+tunnel-up: ## Start dev stack + Cloudflare tunnel (test.vitrioltcg.com)
+	@if [ ! -f tunnel/config.yml ]; then echo "❌ Falta infra/tunnel/config.yml — corre primero: make tunnel-create"; exit 1; fi
+	@echo "Starting dev stack + tunnel..."
+	@docker compose \
+		-f docker-compose.yml \
+		-f docker-compose.services.yml \
+		-f docker-compose.tunnel.yml \
+		up -d
+	@# compose no reinicia un contenedor vivo aunque cambie el config montado:
+	@# forzar reload del cloudflared para que lea tunnel/config.yml nuevo.
+	@docker restart mtcg-cloudflared
+	@echo ""
+	@echo "✅ Stack + túnel corriendo"
+	@echo ""
+	@echo "   Público:  https://test.vitrioltcg.com  (apunta a este BFF)"
+	@echo "   Local:    http://localhost:8000"
+	@echo ""
+	@echo "   Verificar: curl https://test.vitrioltcg.com/health"
+	@echo "   Logs:      make tunnel-logs"
+	@echo ""
+
+tunnel-stop: ## Stop dev stack + tunnel
+	@echo "Stopping dev stack + tunnel..."
+	@docker compose \
+		-f docker-compose.yml \
+		-f docker-compose.services.yml \
+		-f docker-compose.tunnel.yml \
+		down
+	@echo "✅ Detenidos. test.vitrioltcg.com sigue resolviendo a Cloudflare pero responde error (530) hasta que el túnel vuelva a correr."
+
+tunnel-logs: ## Tail logs del cloudflared
+	docker logs -f mtcg-cloudflared --tail=100
+
 
 down: ## Stop all containers
 	@echo "Stopping all containers..."

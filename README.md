@@ -70,6 +70,52 @@ Required for E2E tests. Not needed for basic development.
 | library-consumer | Processes catalog events |
 | library-outbox-relay | Publishes library events |
 
+### Túnel Cloudflare en la notebook (docker-compose.tunnel.yml)
+
+Expone el BFF local como `https://test.vitrioltcg.com` sin depender del homelab
+(hoy el despliegue completo vive en VM Vitriol y su túnel sirve el apex
+`vitrioltcg.com`). Es un **segundo túnel** independiente: el apex sigue al
+homelab cuando está encendido, `test.` apunta a esta máquina.
+
+**Setup único (todo por CLI, sin dashboard):**
+
+```bash
+make tunnel-create
+```
+
+Hace tres cosas (cada una pide confirmación; la primera abre un link de login
+de Cloudflare en el browser):
+
+1. `cloudflared tunnel login` — autoriza tu cuenta y guarda `cert.pem`.
+2. `cloudflared tunnel create` — crea el túnel `equipo-ejemplo` y su
+   credencial (`infra/tunnel/tunnel-creds.json`).
+3. `cloudflared tunnel route dns` — crea el CNAME `test.vitrioltcg.com` en
+   Cloudflare, y genera `infra/tunnel/config.yml` con el ingress
+   `test.vitrioltcg.com → http://bff:8000`.
+
+Nota: si ya habías creado un túnel desde el dashboard (p.ej. `host-ejemplo`),
+este no lo toca: usa el nombre `equipo-ejemplo`, independiente.
+
+**Uso diario:**
+
+```bash
+make tunnel-up    # stack dev + túnel → https://test.vitrioltcg.com
+make tunnel-logs  # logs del cloudflared
+make tunnel-stop  # baja ambos
+```
+
+Verificar: `curl https://test.vitrioltcg.com/health` (debe responder el BFF
+local). La app mobile apunta con
+`--dart-define=API_BASE_URL=https://test.vitrioltcg.com/api/v1`.
+
+Notas:
+- `infra/tunnel/` contiene credenciales del túnel: **no commitear**
+  (idealmente agregalo al `.gitignore`).
+- Sin `infra/tunnel/config.yml`, `make tunnel-up` falla con mensaje claro.
+- El túnel sólo necesita salida a internet; el homelab puede seguir apagado.
+- El overlay también setea CORS del BFF para `https://test.vitrioltcg.com`
+  y `AUTH_FRONTEND_BASE_URL` de los emails de verify/reset.
+
 ### Observability Stack (docker-compose.observability.yml)
 Full monitoring, logging, tracing, and profiling suite. See [OBSERVABILITY.md](./OBSERVABILITY.md) for detailed usage.
 
@@ -77,7 +123,7 @@ Full monitoring, logging, tracing, and profiling suite. See [OBSERVABILITY.md](.
 |---------|------|-------------|
 | **Grafana** | 3000 | Visualization dashboard (admin/admin) |
 | **Prometheus** | 9090 | Metrics collection & alerting |
-| **Loki** | 3100 | Log aggregation |
+| **Loki** | 3110 | Log aggregation |
 | **Tempo** ⭐ | 3200, 4317-4318 | Distributed tracing (OTLP) |
 | **Alertmanager** | 9093 | Alert routing & notifications |
 | **Postgres Exporter** | 9187 | PostgreSQL metrics |

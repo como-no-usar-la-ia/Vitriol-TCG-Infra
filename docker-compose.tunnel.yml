@@ -1,0 +1,47 @@
+# ============================================================================
+# docker-compose.tunnel.yml — Túnel Cloudflare para desarrollo local
+# ============================================================================
+# Levanta un segundo túnel (independiente del homelab) que expone el BFF
+# local en https://test.vitrioltcg.com. Sirve para probar la app mobile o
+# compartir la API sin depender del homelab encendido.
+#
+# Túnel LOCALMENTE administrado (CLI, sin dashboard):
+#   credenciales en infra/tunnel/ (cert.pem + host-ejemplo.json + config.yml)
+#   Setup único: make tunnel-create    (login + create + DNS)
+#
+# Uso:
+#   make tunnel-up     # stack dev + túnel
+#   make tunnel-stop   # baja stack + túnel
+#   make tunnel-logs   # logs del cloudflared
+# ============================================================================
+
+services:
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: mtcg-cloudflared
+    # Corre como root para leer credenciales 0600 del host (mount read-only,
+    # igual que el service-install clásico de cloudflared).
+    user: "0:0"
+    # Config local: ingress test.vitrioltcg.com → http://bff:8000 (nombre
+    # Docker; cloudflared corre en mtcg-network junto al stack).
+    # Credenciales: tunnel/tunnel-creds.json + cert.pem (creados por tunnel-create).
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./tunnel:/etc/cloudflared:ro
+    depends_on:
+      bff:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - mtcg-network
+
+  # CORS: permitir que el frontend de la notebook llegue por el dominio público
+  bff:
+    environment:
+      BFF_CORS_ORIGINS: '["https://test.vitrioltcg.com","http://localhost","http://localhost:5173","http://localhost:8000","capacitor://localhost","ionic://localhost","https://localhost"]'
+
+  # Links de verify-email/reset con el dominio público
+  auth:
+    environment:
+      AUTH_FRONTEND_BASE_URL: ${AUTH_FRONTEND_BASE_URL:-https://test.vitrioltcg.com}
