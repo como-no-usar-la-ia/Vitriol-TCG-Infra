@@ -6,6 +6,8 @@ datasources:
     type: prometheus
     access: proxy
     url: http://prometheus:9090
+    # uid fijo (VIT-45 F4): Tempo lo referencia como datasourceUid: prometheus
+    uid: prometheus
     isDefault: true
     editable: true
     jsonData:
@@ -19,6 +21,9 @@ datasources:
     type: loki
     access: proxy
     url: http://loki:3100
+    # uid fijo (VIT-45 F4): el dashboard logs-overview y los deep-links de
+    # Tempo lo referencian como datasourceUid: loki
+    uid: loki
     editable: true
     jsonData:
       derivedFields:
