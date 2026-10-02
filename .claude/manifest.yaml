@@ -1,0 +1,108 @@
+# .claude/manifest.yaml — repo infra/
+# Mapa del repo para el workflow agencial (kit per-repo, K0.1).
+# Generado por discover-project (VIT-28 / K3a) — 2026-09-29.
+# Seeding: rebanada `infra` del manifest raíz del umbrella + verificación contra código.
+
+project:
+  name: "infra"
+  lang: "mixed"            # Python (alembic + scripts) + YAML (compose/observability) + shell
+  monorepo: false          # Un solo dominio: la plataforma Docker/Alembic/observability del proyecto
+  code_extensions:
+    - ".py"
+    - ".yml"
+    - ".yaml"
+    - ".sh"
+
+# ─── Dónde están las cosas ───
+structure:
+  compose_dir: "."                       # 8 overlays encadenables (ver architecture.md)
+  migrations_dir: "alembic"              # Única fuente de verdad del schema DB de TODO el proyecto
+  observability_dir: "."                 # prometheus/ grafana/ loki/ promtail/ tempo/ alertmanager/ postgres-exporter/
+  nats_provisioning: "nats/setup-streams.sh"   # Aprovisiona streams (NO produce/consume eventos)
+  scripts_dir: "scripts"                 # reset_password.py, sync-agential-kit.py
+  services_dir: null                     # Los servicios viven en otros repos (../microservices/*)
+  shared_packages_dir: null
+
+# ─── Cómo correr cosas ───
+commands:
+  start: "make dev"                      # infra + services (Makefile:46)
+  start_full: "make full"                # infra + services + workers + observability (Makefile:83)
+  obs: "make obs"                        # solo stack de observability (Makefile:320)
+  test_all: "make test"                  # pytest de los 9 microservices (Makefile:376; requiere make dev corriendo)
+  test_unit: "make test-unit"            # unit tests sin integración (Makefile:397)
+  integration: "make test-integration"   # levanta NATS de test :4223 y corre integración (Makefile:428)
+  migrations_generate: "make alembic-revision MSG=\"descripcion\""   # GENERAR migración: permitido sin permiso
+  migrations_apply: "make alembic-upgrade"   # APLICAR migraciones: REQUIERE permiso explícito del board (CLAUDE.md)
+  validate: "make validate"              # docker compose config (Makefile:300)
+  down: "make down"                      # detener todo (Makefile:221)
+  lint: null                             # sin ruff/mypy configurado en este repo
+  note_docker: "Docker corre en la notebook del usuario: los agentes NO ejecutan docker compose up/down/clean; entregan los comandos exactos."
+  health_check: "curl -sf {base_url}/health"
+  health_urls:
+    - "http://localhost:8000/health"     # BFF
+    - "http://localhost:8001/health"     # Catalog
+    - "http://localhost:8002/health"     # Library
+    - "http://localhost:8003/health"     # Ingest
+    - "http://localhost:8004/health"     # Search
+    - "http://localhost:8005/health"     # OCR
+    - "http://localhost:8006/health"     # Vector
+    - "http://localhost:8007/health"     # Rules
+    - "http://localhost:8008/health"     # Auth
+    - "http://localhost:8009/health"     # Social
+
+# ─── Dependencias ───
+dependencies:
+  python:
+    manager: pip
+    venv_activation: "source ../microservices/catalog/.venv/bin/activate"   # Alembic usa el venv de catalog (Makefile:498)
+    install_cmd: "pip install {package} && echo '{package}' >> requirements.txt"
+    note: "Este repo solo declara alembic/sqlalchemy/asyncpg en requirements.txt. Nada más sin confirmación del board."
+
+# ─── Commits ───
+commits:
+  flags: "--no-gpg-sign"
+  format: "{type}: {description}"
+  types: [feat, fix, docs, refactor, test, chore]
+  max_subject_length: 72
+  companion_files: null
+  grouping_hint: "un commit por cambio lógico; separar migraciones de cambios de compose"
+
+# ─── Repositorios git ───
+repos:
+  - path: "."
+
+# ─── Testing ───
+testing:
+  mock_policy: "restrict"
+  mock_allowed:
+    - "external_apis"        # Scryfall, HuggingFace, GLM API, SMTP (Mailpit en dev)
+  mock_forbidden:
+    - "database"             # Usar DB de test real (mtcg_test en :5432)
+    - "event_bus"            # Usar NATS de test real (:4223 vía make test-infra)
+    - "internal_services"
+    - "repositories"
+  note: "Los targets make test* NO corren tests de este repo: orquestan pytest de ../microservices/* (Makefile:376-448). Este repo no tiene suite propia."
+  counts:
+    integration: 20          # tests de integración orquestados (ingest, catalog, library)
+
+# ─── Contratos ───
+# Sin contratos NATS: este repo NO produce ni consume eventos.
+# Verificado contra código (VIT-28): 0 hits de mtcg_events/BaseConsumer/publish en *.py.
+contracts:
+  produces: []               # No emite eventos ni expone APIs/CLIs de negocio
+  provisioning:              # Topología JetStream que OTROS repos usan (declarada acá como infra)
+    - streams: ["S_CMD", "S_EVT", "S_SYS", "S_DLQ"]
+      script: "nats/setup-streams.sh"
+      wired_by: "servicio one-shot nats-setup (docker-compose.yml:101-116, restart: no)"
+  references: []
+
+# ─── Boundaries ───
+boundaries:
+  forbidden_actions:
+    - "Ejecutar docker compose up/down/clean o migraciones Alembic sin permiso explícito del usuario"
+    - "Commitear secretos: .env, .env.test, tunnel/tunnel-creds.json, tunnel/cfhome/**, nginx/ssl/*"
+    - "Tocar archivos fuera de este repo (microservices/, packages/ son de otros agentes)"
+  cross_repo:
+    - "CI: .gitlab-ci.yml incluye templates/infra.yml del repo ci-templates (.gitlab-ci.yml:1-5)"
+    - "alembic/env.py importa modelos de los 9 microservices hermanos (alembic/env.py:31-34)"
+    - "make test* corre pytest de ../microservices/* (Makefile:376-448)"
