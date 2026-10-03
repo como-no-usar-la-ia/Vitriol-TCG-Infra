@@ -252,8 +252,13 @@ COMPOSE_PROJECT_NAME=mtcg-canary docker compose \
   -f docker-compose.workers.yml -f docker-compose.deploy.yml down
 # El volumen canary_postgres-data queda: puede re-usarse para iterar el canary.
 
-# Contenedor Created del intento #82 (no tiene datos: nunca arrancó)
-docker rm -f mtcg-prod-bff-1
+# Contenedores Created del proyecto mtcg-prod: nunca arrancaron (deploy:prod
+# pre-cutover sin gate, colisiones de coexistencia). Verificar primero que
+# TODOS estén en Created (ninguno Up) y recién entonces borrarlos.
+docker ps -a --filter "name=^mtcg-prod-" --format '{{.Names}}\t{{.Status}}'
+# Al 2026-10-03 23:0x existen: bff, search, rules, vector (todos Created).
+# Si el listado muestra algún "Up" (no debería antes del cutover): FRENAR.
+docker ps -a --filter "name=^mtcg-prod-" --filter "status=created" -q | xargs -r docker rm -f
 
 # Red residual del mismo intento (solo tiene al contenedor Created)
 docker network rm mtcg-prod_default
