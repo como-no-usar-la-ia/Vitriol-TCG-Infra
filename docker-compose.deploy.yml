@@ -1,108 +1,225 @@
 # ============================================================================
 # docker-compose.deploy.yml — Overlay para despliegue desde Container Registry
 # ============================================================================
-# Uso (VM2):
-#   # Prod:
-#   docker compose -f docker-compose.yml -f docker-compose.deploy.yml \
-#     --env-file .env.prod up -d
+# Uso (VM2 = /srv/vitriol):
+#   # Prod (cutover, stack infra ya bajado):
+#   COMPOSE_PROJECT_NAME=mtcg-prod \
+#   docker compose --env-file .env.prod \
+#     -f docker-compose.yml -f docker-compose.services.yml \
+#     -f docker-compose.workers.yml -f docker-compose.deploy.yml \
+#     up -d bff auth catalog library ingest search ocr vector rules \
+#         postgres nats redis mailpit nats-setup \
+#         ingest-outbox-relay catalog-consumer catalog-outbox-relay \
+#         library-consumer library-outbox-relay vector-consumer
 #
-#   # Dev (mismo host, puertos +10000):
-#   COMPOSE_PROJECT_NAME=mtcg-dev \
-#   docker compose -f docker-compose.yml -f docker-compose.deploy.yml \
-#     --env-file .env.dev up -d
+#   # Canary (coexistencia con el stack infra vivo, puertos +10000):
+#   COMPOSE_PROJECT_NAME=mtcg-canary \
+#   docker compose --env-file .env.canary -f ... up -d <misma lista>
 #
-# Variables requeridas en .env.prod / .env.dev:
-#   REGISTRY          - URL del registry (ej: 192.0.2.16:5005)
-#   BFF_IMAGE         - Tag completo (ej: 192.0.2.16:5005/vitriol-tcg/bff:__REDACTADO_TOKEN__)
-#   AUTH_IMAGE, CATALOG_IMAGE, ...  (mismo patrón por servicio)
-#   BFF_PORT          - Puerto host para BFF (8000 en prod, 18000 en dev)
-#   ... (un _PORT por servicio)
+# Este overlay garantiza coexistencia con el stack infra:
+#   - ports: !override     → REEMPLAZA los bindings del base (el merge de
+#     listas LOS AGREGA: con 8000 y 18000 mapeados el contenedor muere por
+#     puerto ocupado — causa raíz del deploy #82).
+#   - container_name: !reset null → compose genera <proyecto>-<servicio>-1,
+#     sin colisión con los mtcg-* del stack infra. Los nombres generados
+#     (mtcg-prod-<svc>-1) son los que espera el rollback de ci-templates.
+#   - Volúmenes parametrizables → en prod apuntan a los volúmenes del stack
+#     infra (infra_postgres-data, etc., decisión D2: cero migración de datos).
+#
+# Variables (ver .env.prod.example):
+#   REGISTRY, *_IMAGE (9 servicios), *_PORT, POSTGRES/NATS/REDIS/MAILPIT_HOST_PORT,
+#   *_DATA_VOLUME + *_DATA_EXTERNAL, VECTOR_HF_CACHE_VOLUME + VECTOR_HF_CACHE_EXTERNAL
+#
+# nginx y social quedan detrás de profiles (no arrancan en un `up` sin lista
+# explícita): social no tiene imagen en el registry (decisión del board) y
+# nginx se re-homea a proyecto propio (docs/FASE2_REHOME_PLAN.md). Si algún
+# día se quieren levantar desde este proyecto, exigen AMBOS profiles juntos
+# (nginx depende de social): --profile nginx --profile social.
 # ============================================================================
 
 services:
 
+  # ── Infra base: puertos parametrizables + sin container_name fijo ────────
+  postgres:
+    ports: !override
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    container_name: !reset null
+
+  __REDACTADO_NATS_USER_PASS__
+    ports: !override
+      - "${NATS_HOST_PORT:-4222}:4222"
+      - "${NATS_MONITOR_PORT:-8222}:8222"
+    container_name: !reset null
+
+  redis:
+    ports: !override
+      - "${REDIS_HOST_PORT:-6380}:6379"
+    container_name: !reset null
+
+  mailpit:
+    ports: !override
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+    container_name: !reset null
+
+  nats-setup:
+    container_name: !reset null
+
   # ── BFF ──────────────────────────────────────────────────────────────────
   bff:
-    image: ${BFF_IMAGE:-${REGISTRY}/vitriol-tcg/bff:latest}
+    image: ${BFF_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/bff:latest}
     build: !reset null
     volumes: []
     command: ["python", "-m", "bff_service.cli", "serve"]
-    ports:
+    ports: !override
       - "${BFF_PORT:-8000}:8000"
+    container_name: !reset null
 
   # ── Catalog ───────────────────────────────────────────────────────────────
   catalog:
-    image: ${CATALOG_IMAGE:-${REGISTRY}/vitriol-tcg/catalog:latest}
+    image: ${CATALOG_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/catalog:latest}
     build: !reset null
     volumes: []
     command: ["python", "-m", "catalog_service.main", "serve"]
-    ports:
+    ports: !override
       - "${CATALOG_PORT:-8001}:8001"
+    container_name: !reset null
 
   # ── Library ───────────────────────────────────────────────────────────────
   library:
-    image: ${LIBRARY_IMAGE:-${REGISTRY}/vitriol-tcg/library:latest}
+    image: ${LIBRARY_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/library:latest}
     build: !reset null
     volumes: []
     command: ["python", "-m", "library_service.main", "serve"]
-    ports:
+    ports: !override
       - "${LIBRARY_PORT:-8002}:8002"
+    container_name: !reset null
 
   # ── Ingest ────────────────────────────────────────────────────────────────
   ingest:
-    image: ${INGEST_IMAGE:-${REGISTRY}/vitriol-tcg/ingest:latest}
+    image: ${INGEST_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/ingest:latest}
     build: !reset null
     volumes: []
     command: ["python", "-m", "ingest_service.main", "serve"]
-    ports:
+    ports: !override
       - "${INGEST_PORT:-8003}:8003"
+    container_name: !reset null
 
   # ── Search ────────────────────────────────────────────────────────────────
   search:
-    image: ${SEARCH_IMAGE:-${REGISTRY}/vitriol-tcg/search:latest}
+    image: ${SEARCH_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/search:latest}
     build: !reset null
     volumes: []
     command: ["python", "-m", "search_service.main", "serve"]
-    ports:
+    ports: !override
       - "${SEARCH_PORT:-8004}:8004"
+    container_name: !reset null
 
   # ── OCR ───────────────────────────────────────────────────────────────────
   ocr:
-    image: ${OCR_IMAGE:-${REGISTRY}/vitriol-tcg/ocr:latest}
+    image: ${OCR_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/ocr:latest}
     build: !reset null
     volumes: []
     command: ["python", "-m", "ocr_service.main", "serve"]
-    ports:
+    ports: !override
       - "${OCR_PORT:-8005}:8005"
+    container_name: !reset null
 
   # ── Vector ────────────────────────────────────────────────────────────────
   vector:
-    image: ${VECTOR_IMAGE:-${REGISTRY}/vitriol-tcg/vector:latest}
+    image: ${VECTOR_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/vector:latest}
     build: !reset null
     volumes:
       # Cache del modelo HuggingFace — persiste entre deployments
       - vector-hf-cache:/app/.cache/huggingface
     command: ["python", "-m", "vector_service.main", "serve"]
-    ports:
+    ports: !override
       - "${VECTOR_PORT:-8006}:8006"
+    container_name: !reset null
 
   # ── Rules ─────────────────────────────────────────────────────────────────
   rules:
-    image: ${RULES_IMAGE:-${REGISTRY}/vitriol-tcg/rules:latest}
+    image: ${RULES_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/rules:latest}
     build: !reset null
     volumes: []
     command: ["python", "-m", "rules_service.main", "serve"]
-    ports:
+    ports: !override
       - "${RULES_PORT:-8007}:8007"
+    container_name: !reset null
 
   # ── Auth ──────────────────────────────────────────────────────────────────
   auth:
-    image: ${AUTH_IMAGE:-${REGISTRY}/vitriol-tcg/auth:latest}
+    image: ${AUTH_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/auth:latest}
     build: !reset null
     volumes: []
     command: ["python", "-m", "auth_service.main", "serve"]
-    ports:
+    ports: !override
       - "${AUTH_PORT:-8008}:8008"
+    container_name: !reset null
 
+  # ── Workers (NATS consumers & outbox relays) ─────────────────────────────
+  # Heredan command/env/depends_on de docker-compose.workers.yml; acá solo se
+  # reemplaza el build local por la imagen del registry. Los commands de cada
+  # worker viven en workers.yml (única fuente, no duplicar acá).
+  ingest-outbox-relay:
+    image: ${INGEST_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/ingest:latest}
+    build: !reset null
+    container_name: !reset null
+
+  catalog-consumer:
+    image: ${CATALOG_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/catalog:latest}
+    build: !reset null
+    container_name: !reset null
+
+  catalog-outbox-relay:
+    image: ${CATALOG_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/catalog:latest}
+    build: !reset null
+    container_name: !reset null
+
+  library-consumer:
+    image: ${LIBRARY_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/library:latest}
+    build: !reset null
+    container_name: !reset null
+
+  library-outbox-relay:
+    image: ${LIBRARY_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/library:latest}
+    build: !reset null
+    container_name: !reset null
+
+  vector-consumer:
+    image: ${VECTOR_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/vector:latest}
+    build: !reset null
+    container_name: !reset null
+
+  # ── Exclusiones ───────────────────────────────────────────────────────────
+  # Sin profile explícito no arrancan: los runbooks de canary/cutover manejan
+  # la lista de servicios de forma explícita.
+  social:
+    profiles: ["social"]
+    container_name: !reset null
+
+  nginx:
+    profiles: ["nginx"]
+    container_name: !reset null
+
+# ============================================================================
+# Volúmenes: en prod (decisión D2) apuntan a los volúmenes DEL STACK INFRA
+# via external+name. En canary: postgres apunta a un volumen restaurado del
+# dump; nats/redis son volúmenes nuevos del proyecto canary.
+# ============================================================================
 volumes:
   vector-hf-cache:
+    name: ${VECTOR_HF_CACHE_VOLUME:-vector-hf-cache}
+    external: ${VECTOR_HF_CACHE_EXTERNAL:-false}
+
+  postgres-data:
+    name: ${POSTGRES_DATA_VOLUME:-postgres-data}
+    external: ${POSTGRES_DATA_EXTERNAL:-false}
+
+  nats-data:
+    name: ${NATS_DATA_VOLUME:-nats-data}
+    external: ${NATS_DATA_EXTERNAL:-false}
+
+  redis-data:
+    name: ${REDIS_DATA_VOLUME:-redis-data}
+    external: ${REDIS_DATA_EXTERNAL:-false}
