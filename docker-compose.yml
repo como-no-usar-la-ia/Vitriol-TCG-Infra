@@ -85,8 +85,13 @@ services:
       --requirepass ${REDIS_PASSWORD:-__REDACTADO_REDIS_PASSWORD__}
     volumes:
       - redis-data:/data
+    # La password viaja por environment y el healthcheck la expande en runtime
+    # ($$ = literal para compose): con interpolación inline queda embebida en
+    # docker inspect Config.Healthcheck.Test (VIT-87). Patrón de los workers.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-__REDACTADO_REDIS_PASSWORD__}
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-__REDACTADO_REDIS_PASSWORD__}", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping"]
       interval: 5s
       timeout: 3s
       retries: 5
