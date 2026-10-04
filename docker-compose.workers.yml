@@ -164,6 +164,10 @@ services:
       SOCIAL_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
       NATS_CLIENT_ID: social-service-outbox
       SOCIAL_LOG_LEVEL: INFO
+      # Los workers comparten el secret de la API social (misma expresión que
+      # services.yml en social). Sin esto, pydantic rechaza el default del
+      # settings en ENVIRONMENT=production (mismo caso que auth, VIT-80).
+      SOCIAL_JWT_SECRET_KEY: "${BFF_JWT_SECRET_KEY:-__REDACTADO_BFF_JWT_SECRET_KEY__}"
 
   # ===========================================
   # Social User-Profile Consumer
@@ -181,6 +185,7 @@ services:
       SOCIAL_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
       NATS_CLIENT_ID: social-user-profile-consumer
       SOCIAL_LOG_LEVEL: INFO
+      SOCIAL_JWT_SECRET_KEY: "${BFF_JWT_SECRET_KEY:-__REDACTADO_BFF_JWT_SECRET_KEY__}"
 
   # ===========================================
   # Auth Outbox Relay
