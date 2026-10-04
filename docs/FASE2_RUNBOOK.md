@@ -55,6 +55,64 @@ de cada pipeline verde en master:
 # sed -i 's|^AUTH_IMAGE=.*|AUTH_IMAGE=192.0.2.23:5005/vitriol-tcg/auth:<sha>|' .env.prod
 ```
 
+## Paso 1b — Corregir un `.env.prod` a medias (estado observado 2026-10-04)
+
+Si el Paso 1 se corrió parcialmente (ejecución interrumpida), el `.env.prod`
+queda en un estado mixto que el canary NO tolera. Estado real observado el
+2026-10-04 en `/srv/vitriol/.env.prod`:
+
+- 5 referencias a la IP muerta `192.0.2.16` (REGISTRY + AUTH/LIBRARY/
+  INGEST/OCR_IMAGE en `:latest`) → el pull iría a un registry que no existe.
+- BFF/SEARCH/VECTOR/RULES_IMAGE en formato corto sin host (`search:<sha>`) →
+  docker resolvería contra Docker Hub y fallaría. El overlay
+  (`docker-compose.deploy.yml`) espera imagen COMPLETA:
+  `image: ${X_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/<svc>:latest}`.
+- Falta `CATALOG_IMAGE` y las 8 variables de volúmenes externos (D2).
+
+Bloque de corrección COMPLETO (una sesión SSH; los shas son los de master
+con tag verificado en el registry al 2026-10-04 — si pasaron días,
+re-verificar por GitLab API: último pipeline de master con lint/test/build
+success ⇒ el tag `:<sha>` está en el registry):
+
+```bash
+cd /srv/vitriol
+cp .env.prod .env.prod.bak.$(date +%Y%m%d-%H%M%S)
+
+# IP vieja -> nueva (arregla REGISTRY y las _IMAGE que aún la traen)
+sed -i 's|192\.168\.0\.102:5005|192.0.2.23:5005|g' .env.prod
+
+# Imágenes pineadas al sha completo de master (tag verificado en registry)
+sed -i 's|^BFF_IMAGE=.*|BFF_IMAGE=192.0.2.23:5005/vitriol-tcg/bff:aba2b7c30dba1d6bea7686f15531a362e7aeedb1|' .env.prod
+sed -i 's|^AUTH_IMAGE=.*|AUTH_IMAGE=192.0.2.23:5005/vitriol-tcg/auth:__REDACTADO_AUTH__|' .env.prod
+sed -i 's|^CATALOG_IMAGE=.*|CATALOG_IMAGE=192.0.2.23:5005/vitriol-tcg/catalog:322a3936d349345f7be83708052cad2f7f4e12e5|' .env.prod
+grep -q '^CATALOG_IMAGE=' .env.prod || echo 'CATALOG_IMAGE=192.0.2.23:5005/vitriol-tcg/catalog:322a3936d349345f7be83708052cad2f7f4e12e5' >> .env.prod
+sed -i 's|^LIBRARY_IMAGE=.*|LIBRARY_IMAGE=192.0.2.23:5005/vitriol-tcg/library:4e06b377f83c167bc261f29c4948776e9a2962f5|' .env.prod
+sed -i 's|^INGEST_IMAGE=.*|INGEST_IMAGE=192.0.2.23:5005/vitriol-tcg/ingest:5cf2a5b7636a0d1f210435bbfcdce094e3c1f9a5|' .env.prod
+sed -i 's|^SEARCH_IMAGE=.*|SEARCH_IMAGE=192.0.2.23:5005/vitriol-tcg/search:652412bca8828f6a7ababa61ed02758e2a60f43f|' .env.prod
+sed -i 's|^OCR_IMAGE=.*|OCR_IMAGE=192.0.2.23:5005/vitriol-tcg/ocr:1eefe92231dd577406c488c4fde2bff188f977e8|' .env.prod
+sed -i 's|^VECTOR_IMAGE=.*|VECTOR_IMAGE=192.0.2.23:5005/vitriol-tcg/vector:d79bdb92140f68a480d3f4a9779e2c001df985d1|' .env.prod
+sed -i 's|^RULES_IMAGE=.*|RULES_IMAGE=192.0.2.23:5005/vitriol-tcg/rules:1df88fdab3c27c4940fd7726568686a22ff9c1ac|' .env.prod
+
+# Volúmenes externos (decisión D2)
+grep -q '^POSTGRES_DATA_VOLUME=' .env.prod || cat >> .env.prod <<'ENV'
+POSTGRES_DATA_VOLUME=infra_postgres-data
+POSTGRES_DATA_EXTERNAL=true
+NATS_DATA_VOLUME=infra_nats-data
+NATS_DATA_EXTERNAL=true
+REDIS_DATA_VOLUME=infra_redis-data
+REDIS_DATA_EXTERNAL=true
+VECTOR_HF_CACHE_VOLUME=infra_vector-hf-cache
+VECTOR_HF_CACHE_EXTERNAL=true
+ENV
+
+# Verificación (pegar salida en VIT-74)
+grep -n '192.0.2.16' .env.prod && echo "FALLO: queda IP vieja" || echo "OK: sin IP vieja"
+grep -E '^(REGISTRY|[A-Z_]*_IMAGE)=' .env.prod
+```
+
+Esperado: `OK: sin IP vieja` y las 10 variables (`REGISTRY` + 9 `_IMAGE`)
+con el formato completo `192.0.2.23:5005/vitriol-tcg/<svc>:<sha>`.
+
 ## Paso 2 — Sincronizar los compose a `/srv/vitriol`
 
 Dos vías (cualquiera):
