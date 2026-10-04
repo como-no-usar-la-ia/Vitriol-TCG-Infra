@@ -2,7 +2,50 @@
 
 Acceso remoto a la app via `vitrioltcg.com` sin exponer puertos directamente.
 
-## Estado actual
+## Estado del hostname `test.vitrioltcg.com` (2026-10-04)
+
+**Caído (HTTP 530)** — hallazgo VIT-53, documentado en VIT-61. Causa
+verificada: hay DOS túneles y el DNS de `test` apunta a uno distinto del que
+sirve prod:
+
+| Túnel | Dónde | Ingress | Hostnames |
+|---|---|---|---|
+| `3a2c42ad-…` (systemd `cloudflared`) | VM .101 | `/etc/cloudflared/config.yml` | `vitrioltcg.com`, `www` (200 OK) |
+| túnel dev (`make tunnel-*`, `equipo-ejemplo`) | notebook | `infra/tunnel/config.yml` | `test.vitrioltcg.com` |
+
+El DNS de `test` resuelve a Cloudflare pero el túnel al que apunta no está
+corriendo (530). **Recuperarlo o retirarlo del docs es decisión del board.**
+
+Opción A — rutear `test` al túnel de la VM (requiere sudo en .101):
+
+```bash
+# 1. Agregar el hostname al ingress de la VM (antes de la regla 404):
+#      - hostname: test.vitrioltcg.com
+#        service: https://localhost:443
+#        originRequest:
+#          noTLSVerify: true
+sudo nano /etc/cloudflared/config.yml
+
+# 2. Re-apuntar el DNS de test al túnel de la VM (-f sobrescribe el CNAME)
+sudo cloudflared tunnel route dns -f 3a2c42ad-a509-4451-b8bc-4de67abc5542 test.vitrioltcg.com
+
+# 3. Reiniciar y verificar
+sudo systemctl restart cloudflared
+curl -sf https://test.vitrioltcg.com/health
+```
+
+Opción B — revivir el túnel dev de la notebook (apunta al nginx local, no al
+de prod): `cd infra && make tunnel-up`.
+
+Opción C — retirarlo: borrar el registro DNS de `test` en el dashboard de
+Cloudflare y limpiar las referencias en `Makefile` (targets `tunnel-*`) y
+este doc.
+
+## Túnel histórico de la notebook (pre-cutover: servía prod, hoy dev)
+
+> Post-cutover (VIT-77) el túnel de la VM es el que sirve
+> `vitrioltcg.com` (verificado 2026-10-04). Esta sección describe el setup
+> original en la notebook.
 
 El túnel ya está configurado como **servicio systemd** (`enabled`): arranca
 automáticamente al bootear la PC. No requiere intervención manual para el túnel en sí.
