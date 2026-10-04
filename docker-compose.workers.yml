@@ -11,6 +11,16 @@
 # Shared environment variables for workers
 x-worker-common: &worker-common
   restart: unless-stopped
+  # Los workers corren la MISMA imagen que la API (heredan su HEALTHCHECK del
+  # Dockerfile, que golpea el puerto HTTP que acá no se sirve → unhealthy
+  # permanente). Override: conexión TCP a NATS (sin credenciales, para no
+  # filtrarlas en docker inspect State.Health.Log).
+  healthcheck:
+    test: ["CMD-SHELL", "python -c \"import socket; s = socket.create_connection(('nats', 4222), timeout=5); s.close()\""]
+    interval: 30s
+    timeout: 10s
+    start_period: 30s
+    retries: 3
   networks:
     - mtcg-network
   depends_on:
@@ -26,7 +36,7 @@ x-db-nats-env: &db-nats-env
   DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
   NATS_URL: __REDACTADO_NATS_USER_PASS__//${NATS_USER:-mtcg}:${NATS_PASSWORD:-__REDACTADO_NATS_PASSWORD__}@nats:4222
   NATS_RECONNECT_WAIT_SECONDS: 2
-  ENVIRONMENT: development
+  ENVIRONMENT: ${ENVIRONMENT:-development}
 
 services:
   # ===========================================
