@@ -4,7 +4,12 @@ Acceso remoto a la app via `vitrioltcg.com` sin exponer puertos directamente.
 
 ## Estado del hostname `test.vitrioltcg.com` (2026-10-04)
 
-**Caído (HTTP 530)** — hallazgo VIT-53, documentado en VIT-61. Causa
+**Decisión del board (2026-10-04): mantener AMBOS túneles con su diseño
+original — `test.vitrioltcg.com` sirve el dev de la NOTEBOOK (para probar
+cambios fuera del homelab) y `vitrioltcg.com` sigue en la VM (prod).**
+Recuperación: opción B (`make tunnel-up` en la notebook).
+
+**Estaba caído (HTTP 530)** — hallazgo VIT-53, documentado en VIT-61. Causa
 verificada: hay DOS túneles y el DNS de `test` apunta a uno distinto del que
 sirve prod:
 
