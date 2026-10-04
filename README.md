@@ -154,6 +154,23 @@ open http://localhost:4040
 open http://localhost:3001
 ```
 
+## 🏭 Producción (VM .101, proyecto `mtcg-prod`)
+
+El stack de prod corre desde `/srv/vitriol` con la **cadena de 6 composes**
+(base + services + workers + observability + deploy + observability.deploy).
+El comando canónico vive en el header de [`docker-compose.deploy.yml`](./docker-compose.deploy.yml). Reglas:
+
+- **Lista de servicios EXPLÍCITA**: un `up -d` sin lista intenta crear los
+  workers `social-*` (build-only, sin imagen en el registry) y falla.
+- **`--profile ingress`** para incluir nginx (VIT-80). Cuando social tenga
+  deploy path (VIT-81) se suma `--profile social`.
+- nginx **no** depende de social desde VIT-80 (`depends_on: !reset null` en
+  el overlay deploy); el `docker-compose.cutover-override.yml` de la VM quedó
+  obsoleto.
+- Siempre `COMPOSE_PROJECT_NAME=mtcg-prod` y `--env-file .env.prod`.
+- Los archivos llegan a la VM con el job `sync:deploy-files` (merge a master;
+  excluye `*.override.yml` y `.env*`).
+
 ## 🎯 Use Cases
 
 ```bash
