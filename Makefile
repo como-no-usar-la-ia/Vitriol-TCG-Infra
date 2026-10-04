@@ -452,21 +452,24 @@ test-integration: test-infra ## Run integration tests (starts isolated NATS firs
 # ============================================================================
 
 # BACKUP_DIR: destino de los dumps (default ../backups, relativo a infra/).
-# En prod (VM .101) usar: make backup BACKUP_DIR=/srv/vitriol/backups
+# En prod (VM .101) usar:
+#   make backup BACKUP_DIR=/srv/vitriol/backups PG_CONTAINER=mtcg-prod-postgres-1
 BACKUP_DIR ?= ../backups
 POSTGRES_USER ?= mtcg
+PG_CONTAINER ?= mtcg-postgres
 
 backup: ## Dump mtcg in custom format (-Fc) to $(BACKUP_DIR); fails hard on error
 	@mkdir -p $(BACKUP_DIR)
 	@filename="$(BACKUP_DIR)/mtcg_$$(date +%Y%m%d_%H%M%S).dump"; \
 	echo "Dumping mtcg database to $$filename (formato custom -Fc)..."; \
-	docker exec mtcg-postgres pg_dump \
+	docker exec $(PG_CONTAINER) pg_dump \
 		-U $(POSTGRES_USER) \
 		--no-password \
 		-Fc \
 		mtcg > $$filename \
+	&& sha256sum "$$filename" > "$$filename.sha256" \
 	&& ls -lh $$filename \
-	&& echo "✅ Backup saved: $$filename" \
+	&& echo "✅ Backup saved: $$filename (+ .sha256)" \
 	|| { echo "❌ Backup failed"; exit 1; }
 
 backup-verify: ## Verify a dump's integrity with pg_restore --list. Usage: make backup-verify DUMP=<file>
@@ -491,7 +494,7 @@ restore: ## Restore database from latest backup in backups/ (DESTRUCTIVE)
 				pg_restore -U $(POSTGRES_USER) -d mtcg --no-owner --exit-on-error \
 				"/backups/$$(basename $$latest)"; \
 		else \
-			docker exec -i mtcg-postgres psql -U $(POSTGRES_USER) -d mtcg < $$latest; \
+			docker exec -i $(PG_CONTAINER) psql -U $(POSTGRES_USER) -d mtcg < $$latest; \
 		fi \
 		&& echo "✅ Restore complete"; \
 	else \

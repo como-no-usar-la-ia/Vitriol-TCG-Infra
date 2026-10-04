@@ -289,7 +289,10 @@ services:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3001"]
+      # La imagen louislam/uptime-kuma:1 no trae wget (el check anterior
+      # fallaba con "executable file not found"); curl sí está. La UI
+      # redirige / a login (302): -f solo falla con HTTP >= 400.
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://localhost:3001/"]
       interval: 30s
       timeout: 10s
       retries: 3
