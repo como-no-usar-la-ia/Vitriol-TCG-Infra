@@ -172,6 +172,33 @@ El comando canónico vive en el header de [`docker-compose.deploy.yml`](./docker
 - Los archivos llegan a la VM con el job `sync:deploy-files` (merge a master;
   excluye `*.override.yml` y `.env*`).
 
+### 🔐 Política de secretos (VIT-87)
+
+- **Largos mínimos en prod**: `NATS_PASSWORD`, `REDIS_PASSWORD` y
+  `INTERNAL_API_SECRET` ≥ 32 chars (el validador de `social_service/config.py`
+  ya lo exige para sus entrypoints). Recomendado: **48 chars alfanuméricos** —
+  A-Za-z0-9 entra en las URLs `__REDACTADO_NATS_USER_PASS__//user:pass@` y `redis://:pass@` sin
+  escapar nada.
+- **Rotación**: (1) rotar solo DESPUÉS de que ningún log de arranque imprima
+  credenciales (redacteo previo), (2) backup de `.env.prod` con `cp -p` +
+  `chmod 600`, (3) un solo `up -d --no-deps --force-recreate` con la lista
+  completa de consumidores para que no convivan valores viejos y nuevos,
+  (4) verificar: health 200 de las APIs + workers healthy + `grep` del valor
+  nuevo en logs = 0.
+- **Consumidores por secreto** (mapa del recreate):
+  - `NATS_PASSWORD`: nats + bff, catalog, library, ingest, vector (NATS_URL) +
+    los 9 workers (anchor `x-db-nats-env` de workers.yml).
+  - `REDIS_PASSWORD`: redis + bff (`BFF_RATE_LIMIT_REDIS_URL`) + rules
+    (`RULES_REDIS_URL`).
+  - `INTERNAL_API_SECRET`: bff, catalog, library, ingest, search, social +
+    social-outbox-relay y social-user-profile-consumer (workers.yml).
+- **Nunca imprimir valores**: en evidencias/reportes solo `len` + primeros 8
+  chars del sha256. El healthcheck de redis lleva la password por
+  `environment` + `$$REDIS_PASSWORD` en runtime (NO interpolación inline: esa
+  forma la embebe en `docker inspect` Config.Healthcheck.Test).
+- Los backups de `.env.prod` en la VM conservan secretos viejos: mantenerlos
+  en 600 y purgar los que ya no sirvan para rollback.
+
 ## 🎯 Use Cases
 
 ```bash
