@@ -2,19 +2,22 @@
 # docker-compose.deploy.yml — Overlay para despliegue desde Container Registry
 # ============================================================================
 # Uso (VM2 = /srv/vitriol):
-#   # Prod (cutover, stack infra ya bajado):
+#   # Prod (proyecto mtcg-prod, 6 archivos; nginx exige --profile ingress):
 #   COMPOSE_PROJECT_NAME=mtcg-prod \
 #   docker compose --env-file .env.prod \
 #     -f docker-compose.yml -f docker-compose.services.yml \
-#     -f docker-compose.workers.yml -f docker-compose.deploy.yml \
-#     up -d bff auth catalog library ingest search ocr vector rules \
-#         postgres nats redis mailpit nats-setup \
+#     -f docker-compose.workers.yml -f docker-compose.observability.yml \
+#     -f docker-compose.deploy.yml -f docker-compose.observability.deploy.yml \
+#     --profile ingress --profile social \
+#     up -d bff auth catalog library ingest search ocr vector rules social \
+#         postgres nats redis mailpit nats-setup nginx \
 #         ingest-outbox-relay catalog-consumer catalog-outbox-relay \
-#         library-consumer library-outbox-relay vector-consumer
+#         library-consumer library-outbox-relay vector-consumer auth-outbox-relay \
+#         social-outbox-relay social-user-profile-consumer
 #
 #   # Canary (coexistencia con el stack infra vivo, puertos +10000):
 #   COMPOSE_PROJECT_NAME=mtcg-canary \
-#   docker compose --env-file .env.canary -f ... up -d <misma lista>
+#   docker compose --env-file .env.canary -f ... up -d <misma lista sin nginx>
 #
 # Este overlay garantiza coexistencia con el stack infra:
 #   - ports: !override     → REEMPLAZA los bindings del base (el merge de
@@ -31,14 +34,14 @@
 #     infra (infra_postgres-data, etc., decisión D2: cero migración de datos).
 #
 # Variables (ver .env.prod.example):
-#   REGISTRY, *_IMAGE (9 servicios), *_PORT, POSTGRES/NATS/REDIS/MAILPIT_HOST_PORT,
+#   REGISTRY, *_IMAGE (10 servicios), *_PORT, POSTGRES/NATS/REDIS/MAILPIT_HOST_PORT,
 #   *_DATA_VOLUME + *_DATA_EXTERNAL, VECTOR_HF_CACHE_VOLUME + VECTOR_HF_CACHE_EXTERNAL
 #
-# nginx y social quedan detrás de profiles (no arrancan en un `up` sin lista
-# explícita): social no tiene imagen en el registry (decisión del board) y
-# nginx se re-homea a proyecto propio (docs/FASE2_REHOME_PLAN.md). Si algún
-# día se quieren levantar desde este proyecto, exigen AMBOS profiles juntos
-# (nginx depende de social): --profile nginx --profile social.
+# social corre detrás del profile "social" (VIT-82: deploy path activo, imagen
+# en el registry desde VIT-81). nginx corre detrás del profile "ingress"
+# (shape final en docker-compose.observability.deploy.yml) y su depends_on
+# social es OPCIONAL (required: false): ordena nginx tras social healthy
+# cuando social está presente, sin exigirlo en ups sin --profile social.
 # ============================================================================
 
 services:
@@ -161,6 +164,19 @@ services:
       - "${AUTH_PORT:-8008}:8008"
     container_name: !reset null
 
+  # ── Social ────────────────────────────────────────────────────────────────
+  # VIT-82: deploy path activo. Sigue detrás del profile "social": los ups de
+  # canary/obs-only no la incluyen.
+  social:
+    image: ${SOCIAL_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/social:latest}
+    build: !reset null
+    volumes: !override []
+    command: ["python", "-m", "social_service.main", "serve"]
+    ports: !override
+      - "${SOCIAL_PORT:-8009}:8009"
+    profiles: ["social"]
+    container_name: !reset null
+
   # ── Workers (NATS consumers & outbox relays) ─────────────────────────────
   # Heredan command/env/depends_on de docker-compose.workers.yml; acá solo se
   # reemplaza el build local por la imagen del registry. Los commands de cada
@@ -195,15 +211,36 @@ services:
     build: !reset null
     container_name: !reset null
 
-  # ── Exclusiones ───────────────────────────────────────────────────────────
-  # Sin profile explícito no arrancan: los runbooks de canary/cutover manejan
-  # la lista de servicios de forma explícita.
-  social:
+  auth-outbox-relay:
+    image: ${AUTH_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/auth:latest}
+    build: !reset null
+    container_name: !reset null
+
+  social-outbox-relay:
+    image: ${SOCIAL_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/social:latest}
+    build: !reset null
     profiles: ["social"]
     container_name: !reset null
 
+  social-user-profile-consumer:
+    image: ${SOCIAL_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/social:latest}
+    build: !reset null
+    profiles: ["social"]
+    container_name: !reset null
+
+  # ── Exclusiones ───────────────────────────────────────────────────────────
+  # Sin profile explícito no arrancan: los runbooks de canary/cutover manejan
+  # la lista de servicios de forma explícita.
   nginx:
     profiles: ["nginx"]
+    # VIT-82: depends_on social restaurado (revert del !reset null de VIT-80,
+    # que existió mientras social no tenía deploy path). El required: false
+    # (merge puntual sobre services.yml) mantiene el up tolerante sin
+    # --profile social: solo ordena nginx tras social healthy si está presente.
+    depends_on:
+      social:
+        condition: service_healthy
+        required: false
     container_name: !reset null
 
 # ============================================================================

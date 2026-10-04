@@ -162,8 +162,15 @@ services:
     environment:
       <<: *db-nats-env
       SOCIAL_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      # Shared secret inter-servicio: obligatorio en ENVIRONMENT=production
+      # (mismo env que la API social en services.yml).
+      INTERNAL_API_SECRET: "${INTERNAL_API_SECRET:-}"
       NATS_CLIENT_ID: social-service-outbox
       SOCIAL_LOG_LEVEL: INFO
+      # Los workers comparten el secret de la API social (misma expresión que
+      # services.yml en social). Sin esto, pydantic rechaza el default del
+      # settings en ENVIRONMENT=production (mismo caso que auth, VIT-80).
+      SOCIAL_JWT_SECRET_KEY: "${BFF_JWT_SECRET_KEY:-__REDACTADO_BFF_JWT_SECRET_KEY__}"
 
   # ===========================================
   # Social User-Profile Consumer
@@ -179,8 +186,10 @@ services:
     environment:
       <<: *db-nats-env
       SOCIAL_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
+      INTERNAL_API_SECRET: "${INTERNAL_API_SECRET:-}"
       NATS_CLIENT_ID: social-user-profile-consumer
       SOCIAL_LOG_LEVEL: INFO
+      SOCIAL_JWT_SECRET_KEY: "${BFF_JWT_SECRET_KEY:-__REDACTADO_BFF_JWT_SECRET_KEY__}"
 
   # ===========================================
   # Auth Outbox Relay
@@ -198,6 +207,10 @@ services:
       AUTH_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mtcg}:${POSTGRES_PASSWORD:-__REDACTADO_CLAVE_EN_DATABASE_URL__}@postgres:5432/${POSTGRES_DB:-mtcg}
       NATS_CLIENT_ID: auth-service-outbox
       AUTH_LOG_LEVEL: INFO
+      # El relay emite los mismos JWT que la API auth: comparte su secret
+      # (misma expresión que services.yml en auth). Sin esto, pydantic rechaza
+      # el default del settings en ENVIRONMENT=production (VIT-80).
+      AUTH_JWT_SECRET_KEY: "${BFF_JWT_SECRET_KEY:-__REDACTADO_BFF_JWT_SECRET_KEY__}"
 
   # ===========================================
   # Vector Indexer Consumer
