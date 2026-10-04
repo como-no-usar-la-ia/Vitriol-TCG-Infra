@@ -7,8 +7,8 @@ compose `mtcg-prod`, desde `/srv/vitriol`).
 
 | Pieza | Dónde |
 |---|---|
-| Dump semanal (domingo 03:00 UTC) + mensual (día 1, 03:00 UTC) | cron del usuario `vitriol` en la VM |
-| Rotación: 4 semanales + 3 mensuales + el más reciente | `scripts/backup-rotate.sh` (cron 03:30 UTC) |
+| Dump semanal (domingo 03:00 ART / 06:00 UTC) + mensual (día 1, igual hora) | cron del usuario `vitriol` en la VM |
+| Rotación: 4 semanales + 3 mensuales + el más reciente | `scripts/backup-rotate.sh` (03:30 ART) |
 | Formato | `pg_dump -Fc` (custom) + `.sha256` al lado |
 | Destino | `/srv/vitriol/backups/` en la VM |
 

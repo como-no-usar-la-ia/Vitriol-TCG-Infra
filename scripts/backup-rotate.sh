@@ -5,9 +5,10 @@
 #
 # Uso: backup-rotate.sh [DIR_BACKUPS]     (default: /srv/vitriol/backups)
 #
-# Cron en la VM .101 (usuario vitriol), media hora después de cada backup:
-#   30 3 * * 0  /srv/vitriol/scripts/backup-rotate.sh /srv/vitriol/backups
-#   30 3 1 * *  /srv/vitriol/scripts/backup-rotate.sh /srv/vitriol/backups
+# Cron en la VM .101 (usuario vitriol), media hora después de cada backup
+# (VM en UTC: 06:30 UTC = 03:30 ART):
+#   30 6 * * 0  /srv/vitriol/scripts/backup-rotate.sh /srv/vitriol/backups
+#   30 6 1 * *  /srv/vitriol/scripts/backup-rotate.sh /srv/vitriol/backups
 set -euo pipefail
 
 dir="${1:-/srv/vitriol/backups}"
