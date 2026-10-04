@@ -20,6 +20,10 @@
 #   - ports: !override     → REEMPLAZA los bindings del base (el merge de
 #     listas LOS AGREGA: con 8000 y 18000 mapeados el contenedor muere por
 #     puerto ocupado — causa raíz del deploy #82).
+#   - volumes: !override   → IDEM ports: `volumes: []` llano es un merge
+#     append (no-op) y los binds de hot-reload del base (`../microservices/..`)
+#     tapan el código de la imagen con dirs vacíos autogenerados en la VM
+#     (VIT-76: bff moría con "No module named bff_service.cli").
 #   - container_name: !reset null → compose genera <proyecto>-<servicio>-1,
 #     sin colisión con los mtcg-* del stack infra. Los nombres generados
 #     (mtcg-prod-<svc>-1) son los que espera el rollback de ci-templates.
@@ -69,7 +73,7 @@ services:
   bff:
     image: ${BFF_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/bff:latest}
     build: !reset null
-    volumes: []
+    volumes: !override []
     command: ["python", "-m", "bff_service.cli", "serve"]
     ports: !override
       - "${BFF_PORT:-8000}:8000"
@@ -79,7 +83,7 @@ services:
   catalog:
     image: ${CATALOG_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/catalog:latest}
     build: !reset null
-    volumes: []
+    volumes: !override []
     command: ["python", "-m", "catalog_service.main", "serve"]
     ports: !override
       - "${CATALOG_PORT:-8001}:8001"
@@ -89,7 +93,7 @@ services:
   library:
     image: ${LIBRARY_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/library:latest}
     build: !reset null
-    volumes: []
+    volumes: !override []
     command: ["python", "-m", "library_service.main", "serve"]
     ports: !override
       - "${LIBRARY_PORT:-8002}:8002"
@@ -99,7 +103,7 @@ services:
   ingest:
     image: ${INGEST_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/ingest:latest}
     build: !reset null
-    volumes: []
+    volumes: !override []
     command: ["python", "-m", "ingest_service.main", "serve"]
     ports: !override
       - "${INGEST_PORT:-8003}:8003"
@@ -109,7 +113,7 @@ services:
   search:
     image: ${SEARCH_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/search:latest}
     build: !reset null
-    volumes: []
+    volumes: !override []
     command: ["python", "-m", "search_service.main", "serve"]
     ports: !override
       - "${SEARCH_PORT:-8004}:8004"
@@ -119,7 +123,7 @@ services:
   ocr:
     image: ${OCR_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/ocr:latest}
     build: !reset null
-    volumes: []
+    volumes: !override []
     command: ["python", "-m", "ocr_service.main", "serve"]
     ports: !override
       - "${OCR_PORT:-8005}:8005"
@@ -129,7 +133,7 @@ services:
   vector:
     image: ${VECTOR_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/vector:latest}
     build: !reset null
-    volumes:
+    volumes: !override
       # Cache del modelo HuggingFace — persiste entre deployments
       - vector-hf-cache:/app/.cache/huggingface
     command: ["python", "-m", "vector_service.main", "serve"]
@@ -141,7 +145,7 @@ services:
   rules:
     image: ${RULES_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/rules:latest}
     build: !reset null
-    volumes: []
+    volumes: !override []
     command: ["python", "-m", "rules_service.main", "serve"]
     ports: !override
       - "${RULES_PORT:-8007}:8007"
@@ -151,7 +155,7 @@ services:
   auth:
     image: ${AUTH_IMAGE:-${REGISTRY:-192.0.2.23:5005}/vitriol-tcg/auth:latest}
     build: !reset null
-    volumes: []
+    volumes: !override []
     command: ["python", "-m", "auth_service.main", "serve"]
     ports: !override
       - "${AUTH_PORT:-8008}:8008"
