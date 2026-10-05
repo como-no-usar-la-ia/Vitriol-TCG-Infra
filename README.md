@@ -6,8 +6,8 @@ Docker Compose multi-file setup for the Multi-TCG platform.
 
 ```
 infra/
-├── docker-compose.yml                 # Base: postgres, nats, redis (always loaded)
-├── docker-compose.services.yml        # HTTP APIs (catalog, library, ingest, search, bff)
+├── docker-compose.yml                 # Base: postgres, nats, redis, mailpit (always loaded)
+├── docker-compose.services.yml        # HTTP APIs (bff, catalog, library, ingest, search, ocr, vector, rules, auth, social, nginx)
 ├── docker-compose.workers.yml         # NATS consumers & outbox relays
 ├── docker-compose.observability.yml   # Full observability stack (11 tools)
 ├── docker-compose.override.yml        # Local overrides (optional)
@@ -48,6 +48,8 @@ make ps
 | postgres | 5432 | PostgreSQL 16 with pgvector |
 | nats | 4222, 8222 | NATS JetStream |
 | redis | 6380 | Redis (rate limiting) |
+| mailpit | 1025, 8025 | SMTP test server (1025) + Web UI (8025) |
+| nats-setup | - | One-shot JetStream provisioning (contenedor efímero) |
 
 ### HTTP Services (docker-compose.services.yml)
 | Service | Port | Description |
@@ -57,18 +59,27 @@ make ps
 | library | 8002 | User inventory |
 | ingest | 8003 | Card ingestion |
 | search | 8004 | Search service |
-| nginx | 8888 | Reverse proxy |
+| ocr | 8005 | Card image OCR |
+| vector | 8006 | Semantic search (embeddings) |
+| rules | 8007 | Card rules engine |
+| auth | 8008 | Authentication service |
+| social | 8009 | Social service |
+| nginx | 80, 443 | Reverse proxy (el 8080 es interno, NO se publica al host) |
 
 ### Workers (docker-compose.workers.yml)
 Required for E2E tests. Not needed for basic development.
 
 | Worker | Function |
 |--------|----------|
-| ingest-outbox-relay | Publishes events to NATS |
+| ingest-outbox-relay | Publishes ingest events to NATS |
 | catalog-consumer | Processes ingest events |
 | catalog-outbox-relay | Publishes catalog events |
 | library-consumer | Processes catalog events |
 | library-outbox-relay | Publishes library events |
+| social-outbox-relay | Publishes social events |
+| social-user-profile-consumer | Processes user profile events |
+| auth-outbox-relay | Publishes auth events |
+| vector-consumer | Processes vector indexing events (embeddings) |
 
 ### Túnel Cloudflare en la notebook (docker-compose.tunnel.yml)
 
@@ -123,8 +134,8 @@ Full monitoring, logging, tracing, and profiling suite. See [OBSERVABILITY.md](.
 |---------|------|-------------|
 | **Grafana** | 3000 | Visualization dashboard (admin/admin) |
 | **Prometheus** | 9090 | Metrics collection & alerting |
-| **Loki** | 3110 | Log aggregation |
-| **Tempo** ⭐ | 3200, 4317-4318 | Distributed tracing (OTLP) |
+| **Loki** | 3110, 9096 | Log aggregation |
+| **Tempo** ⭐ | 3200, 4317-4318, 9411, 14268 | Distributed tracing (OTLP, Zipkin, Jaeger ingest) |
 | **Alertmanager** | 9093 | Alert routing & notifications |
 | **Postgres Exporter** | 9187 | PostgreSQL metrics |
 | **Pyroscope** | 4040 | Continuous profiling (CPU/memory) |
