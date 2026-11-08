@@ -18,13 +18,19 @@
 services:
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    # VIT-112 (2026-11-08): pin a la versión del advisory de Cloudflare.
+    # 8 intermedios eMudhra/emSign con claves débiles; cloudflared <2026.10.2
+    # los sigue confiando. Para Docker el advisory nombra 2026.10.3.
+    # Antes: :latest (irreproducible). Futuro upgrade: bump de este tag +
+    # `make tunnel-up` (el contenedor se recrea con la imagen pineada).
+    image: cloudflare/cloudflared:2026.10.3
     container_name: mtcg-cloudflared
     # Corre como root para leer credenciales 0600 del host (mount read-only,
     # igual que el service-install clásico de cloudflared).
     user: "0:0"
-    # Config local: ingress test.vitrioltcg.com → http://bff:8000 (nombre
-    # Docker; cloudflared corre en mtcg-network junto al stack).
+    # Config local: ingress test.vitrioltcg.com → https://nginx:443 (nombre
+    # Docker; Origin Cert de CF con noTLSVerify, igual que prod). La genera
+    # `make tunnel-config` en tunnel/config.yml (montado read-only abajo).
     # Credenciales: tunnel/tunnel-creds.json + cert.pem (creados por tunnel-create).
     command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
     volumes:

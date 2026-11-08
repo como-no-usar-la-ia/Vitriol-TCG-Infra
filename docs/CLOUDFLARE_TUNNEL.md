@@ -46,6 +46,63 @@ Opción C — retirarlo: borrar el registro DNS de `test` en el dashboard de
 Cloudflare y limpiar las referencias en `Makefile` (targets `tunnel-*`) y
 este doc.
 
+## Upgrade de seguridad: certificados eMudhra (VIT-112, 2026-11-08)
+
+Cloudflare notificó (blog 2026-10-20) que 8 certificados intermedios de
+eMudhra (emSign) usan claves privadas débiles; cualquiera que obtenga esas
+claves puede emitir certificados que impersonen cualquier sitio. cloudflared
+< 2026.10.2 sigue confiando en esos intermedios. Requisito: toda instancia
+>= 2026.10.2 (macOS sin Homebrew >= 2026.10.3; Docker: imagen
+`cloudflare/cloudflared:2026.10.3`).
+
+Inventario de instancias y estado:
+
+| Instancia | Uso | Estado 2026-11-08 |
+|---|---|---|
+| systemd en VM .101 (túnel `3a2c42ad`) | PROD `vitrioltcg.com` + `www` | PENDIENTE: versión desconocida (sin ruta a la VM); comandos abajo |
+| contenedor `mtcg-cloudflared` (notebook) | dev `test.vitrioltcg.com` | Imagen pineada a `2026.10.3` en `docker-compose.tunnel.yml`; se aplica sola en el próximo `make tunnel-up` |
+| CLI `tunnel/bin/cloudflared` (notebook) | mgmt del túnel dev | Era 2026.9.1; re-descargado a 2026.10.3 en VIT-112. Futuro: `make tunnel-cli-upgrade` |
+
+Chequeo previo de orígenes HTTPS (requisito del advisory): prod y dev entran
+a `nginx:443` con Origin Certificate de Cloudflare, que no encadena a
+eMudhra, y `noTLSVerify` ya está activo por diseño (ver "Cómo funciona el
+routing"). El upgrade no debería romper ningún origen. Regla del advisory:
+si tras upgradear aparecen errores de certificado, NO arreglarlos
+desactivando la verificación; el certificado del origen se reemplaza.
+
+Comandos para la VM .101 (PROD, correr con acceso a la VM):
+
+```bash
+# 1. Versión actual (si ya dice >= 2026.10.2, no hace falta nada)
+cloudflared --version
+
+# 2. Upgrade según cómo quedó instalado:
+# a) paquete .deb:
+wget https://github.com/cloudflare/cloudflared/releases/download/2026.10.3/cloudflared-linux-amd64.deb
+sudo dpkg -i cloudflared-linux-amd64.deb
+# b) binario suelto:
+sudo curl -fsSL -o /usr/local/bin/cloudflared \
+  https://github.com/cloudflare/cloudflared/releases/download/2026.10.3/cloudflared-linux-amd64
+sudo chmod +x /usr/local/bin/cloudflared
+
+# 3. Reinicio y verificación
+sudo systemctl restart cloudflared
+cloudflared --version
+curl -sf https://vitrioltcg.com/health
+```
+
+El restart corta conexiones largas (WebSockets, sesiones TCP vivas) y espera
+hasta 30s de grace period; para el tráfico REST de vitrioltcg.com es una
+ventana de segundos. Si se quiere cero downtime, el advisory pide levantar
+una réplica temporal del mismo túnel en otro host antes de reiniciar
+(sección "Replicas and high availability" del advisory).
+
+Hallazgo paralelo (2026-11-08, NO causado por este upgrade): el edge
+responde 530 / error 1033 en `vitrioltcg.com` y `www`; el conector de la VM
+está desconectado de Cloudflare. Desde la notebook (hoy en 192.168.0.x) no
+hay ruta a 192.168.1.x para verificar si la VM está viva. Al recuperar
+acceso: `systemctl status cloudflared` y `journalctl -u cloudflared -n 50`.
+
 ## Túnel histórico de la notebook (pre-cutover: servía prod, hoy dev)
 
 > Post-cutover (VIT-77) el túnel de la VM es el que sirve

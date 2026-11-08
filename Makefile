@@ -161,7 +161,7 @@ $(CF_BIN):
 	@curl -fsSL -o $(CF_BIN) https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
 	@chmod +x $(CF_BIN)
 
-.PHONY: tunnel-create tunnel-config tunnel-up tunnel-stop tunnel-logs
+.PHONY: tunnel-create tunnel-config tunnel-up tunnel-stop tunnel-logs tunnel-cli-upgrade
 
 tunnel-create: $(CF_BIN) ## Setup único: login CF + crear túnel + DNS (requiere abrir link en browser)
 	@mkdir -p $(CF_HOME)
@@ -216,6 +216,14 @@ tunnel-stop: ## Stop dev stack + tunnel
 
 tunnel-logs: ## Tail logs del cloudflared
 	docker logs -f mtcg-cloudflared --tail=100
+
+# VIT-112: advisory eMudhra, toda instancia de cloudflared debe ser
+# >=2026.10.2 (el CLI solo administra el túnel, no sirve tráfico, pero
+# también confía en los intermedios comprometidos).
+tunnel-cli-upgrade: ## Re-descarga el CLI cloudflared a la última versión
+	@rm -f $(CF_BIN)
+	@$(MAKE) $(CF_BIN)
+	@$(CF_BIN) --version
 
 
 down: ## Stop all containers
