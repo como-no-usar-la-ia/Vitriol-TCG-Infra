@@ -181,7 +181,7 @@ tunnel-create: $(CF_BIN) ## Setup único: login CF + crear túnel + DNS (requier
 tunnel-config: ## Regenerar config.yml del túnel (tras cambiar ingress)
 	@if [ ! -f $(TUNNEL_DIR)/tunnel-creds.json ]; then echo "❌ Falta tunnel/tunnel-creds.json — corre: make tunnel-create"; exit 1; fi
 	@tunnel_id=$$($(CF) tunnel list -o json | python3 -c 'import json,sys; ts=[t for t in json.load(sys.stdin) if t["name"]=="$(TUNNEL_NAME)"]; print(ts[0]["id"])'); \
-	printf 'tunnel: %s\ncredentials-file: /etc/cloudflared/tunnel-creds.json\n\n# El túnel entra por nginx (443), como en producción: nginx reparte\n# /api/v1/auth/* → auth:8008 y el resto de /api/ → bff:8000.\n# noTLSVerify: el cert origin es de vitrioltcg.com, no del hostname interno.\ningress:\n  - hostname: test.vitrioltcg.com\n    service: https://nginx:443\n    originRequest:\n      noTLSVerify: true\n  - service: http_status:404\n' "$$tunnel_id" > $(TUNNEL_DIR)/config.yml
+	printf 'tunnel: %s\ncredentials-file: /etc/cloudflared/tunnel-creds.json\n\n# El túnel entra por nginx (443 del HOST; el conector corre con\n# network_mode: host desde VIT-112, igual que prod systemd → localhost).\n# noTLSVerify: el cert origin es de vitrioltcg.com, no del hostname interno.\ningress:\n  - hostname: test.vitrioltcg.com\n    service: https://127.0.0.1:443\n    originRequest:\n      noTLSVerify: true\n  - service: http_status:404\n' "$$tunnel_id" > $(TUNNEL_DIR)/config.yml
 	@echo "✅ tunnel/config.yml regenerado. Reiniciá el contenedor del túnel: make tunnel-up"
 
 tunnel-up: ## Start dev stack + Cloudflare tunnel (test.vitrioltcg.com)

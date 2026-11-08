@@ -28,8 +28,9 @@ services:
     # Corre como root para leer credenciales 0600 del host (mount read-only,
     # igual que el service-install clásico de cloudflared).
     user: "0:0"
-    # Config local: ingress test.vitrioltcg.com → https://nginx:443 (nombre
-    # Docker; Origin Cert de CF con noTLSVerify, igual que prod). La genera
+    # Config local: ingress test.vitrioltcg.com → https://127.0.0.1:443 (nginx
+    # publica 443 en el host; Origin Cert de CF con noTLSVerify, igual que
+    # prod, cuyo conector systemd también apunta a localhost). La genera
     # `make tunnel-config` en tunnel/config.yml (montado read-only abajo).
     # Credenciales: tunnel/tunnel-creds.json + cert.pem (creados por tunnel-create).
     command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
@@ -39,8 +40,14 @@ services:
       bff:
         condition: service_healthy
     restart: unless-stopped
-    networks:
-      - mtcg-network
+    # VIT-112 (2026-11-08): red del host. En el bridge mtcg-network el DNS
+    # embebido de docker (127.0.0.11) hace timeout forwardeando en redes donde
+    # el resolver del host no es alcanzable (lección: docker-dns-en-
+    # contenedores); el conector quedaba Up sin poder resolver argotunnel.
+    # Con host network usa el resolv.conf del host y replica el diseño de
+    # prod (systemd → localhost:443). El origen pasa de https://nginx:443
+    # (nombre docker) a https://127.0.0.1:443 (publicado por nginx).
+    network_mode: host
 
   # CORS: permitir que el frontend de la notebook llegue por el dominio público
   bff:

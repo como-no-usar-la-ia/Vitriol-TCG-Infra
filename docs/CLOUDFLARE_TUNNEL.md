@@ -113,6 +113,27 @@ en la cuenta (túnel borrado o error del doc; `host-ejemplo` es 3a2c42ad).
 Además la CLI reporta que existe 2026.10.7 como versión más nueva; 2026.10.3
 ya cumple el advisory (>=2026.10.2).
 
+## Fix del conector dev: DNS del bridge docker (VIT-112, 2026-11-08)
+
+Síntoma: tras `make tunnel-up`, el contenedor `mtcg-cloudflared` queda Up
+pero sin conectores (edge 530/1033). Los logs muestran
+`lookup region1.v2.argotunnel.com. on 127.0.0.11:53: read udp ...: i/o
+timeout`: el DNS embebido de docker no logra forwardear en esta red.
+
+Evidencia cruzada: un conector con las MISMAS creds y versión, corriendo en
+el netns del host, registra 4 conexiones QUIC y sirve 200 punta a punta
+(pre-checks DNS/UDP/TCP/API todos PASS). O sea, el problema es exclusivo del
+entorno del bridge (lección de la bóveda: `docker-dns-en-contenedores`).
+
+Fix aplicado (misma rama VIT-112): `network_mode: host` en el servicio
+cloudflared + origen `https://127.0.0.1:443` (nginx publica 443 en el host).
+Rationale: saca el DNS de docker del camino, es portable a cualquier red, y
+replica el diseño real de prod (cloudflared systemd → localhost:443).
+Alternativa rechazada: `dns:` fijo en el compose (el resolver cambia de red
+en red; el host ya resuelve bien vía systemd-resolved).
+
+Aplicarlo: `make tunnel-up` (recrea el contenedor por el cambio de config).
+
 ## Túnel histórico de la notebook (pre-cutover: servía prod, hoy dev)
 
 > Post-cutover (VIT-77) el túnel de la VM es el que sirve
