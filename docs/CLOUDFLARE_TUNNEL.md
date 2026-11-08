@@ -103,6 +103,16 @@ está desconectado de Cloudflare. Desde la notebook (hoy en 192.168.0.x) no
 hay ruta a 192.168.1.x para verificar si la VM está viva. Al recuperar
 acceso: `systemctl status cloudflared` y `journalctl -u cloudflared -n 50`.
 
+Verificación vía API de Cloudflare (2026-11-08, `tunnel list`/`tunnel info`
+con el cert de `tunnel/cfhome`): la cuenta tiene 3 túneles, `equipo-ejemplo`
+(dev, 2181aa26), `host-ejemplo` (experimento de setup, 547d607a) y
+`host-ejemplo` (prod, 3a2c42ad); los tres con 0 conexiones activas. El
+systemd histórico de la notebook, si sigue instalado, NO está conectado a
+nada hoy. El ID `3cc01186` citado en la sección histórica de abajo no existe
+en la cuenta (túnel borrado o error del doc; `host-ejemplo` es 3a2c42ad).
+Además la CLI reporta que existe 2026.10.7 como versión más nueva; 2026.10.3
+ya cumple el advisory (>=2026.10.2).
+
 ## Túnel histórico de la notebook (pre-cutover: servía prod, hoy dev)
 
 > Post-cutover (VIT-77) el túnel de la VM es el que sirve
